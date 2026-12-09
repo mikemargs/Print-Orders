@@ -103,6 +103,34 @@ Employees and supervisors cannot delete inventory items; this restriction is enf
 by the API as well as the browser. If the item changes before deletion, cancel the
 confirmation and review the refreshed item before trying again.
 
+## End of Day
+
+**End of Day** reproduces the closing worksheet with CMS shipment counts,
+packages received, task initials (including separate AM/PM air tracking), four
+supplies rows, three registers' cash/check deposits, deposit totals, the deposit
+responsible person, additional-item counts, and sales totals. Entries, including
+totals, are manual. Blank cells remain distinct from zero.
+
+Select the store and business date, fill in the sheet, then **Save report**. One
+report is saved per store/date. Reopen it with the date picker or **Saved reports**,
+which supports date ranges, pagination, and a company-wide archive option. The
+store title and day/date follow the selected report. The template's **Mailbox
+Notices Printed** row is a manual count; it does not restore the retired Mailboxes
+module. The printed scan/email reminder is preserved as a staff instruction.
+
+Staff can edit reports for their active store; administrators can edit across
+stores. Other-store and inactive-store records can be read and printed. Conflicts
+preserve unsaved entries until the saved version is explicitly loaded. Saving
+requires a connection; financial reports are not added to persistent offline
+caching. **Print report** becomes available after saving and uses portrait
+letter-size printing, with longer text wrapping inside cells. On a phone, scroll
+the worksheet sideways.
+
+Migration `0017_end_of_day_reports` adds the archive table and enforces the unique
+store/date record in the database. The archive has no delete action. Authenticated
+read access, CSRF-protected writes, strict field validation, and version checks
+apply to the new API routes.
+
 ## Customer IDs and privacy
 
 Customers use automatically assigned UUIDs as their permanent Customer IDs. Names,

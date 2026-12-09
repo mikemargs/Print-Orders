@@ -82,6 +82,24 @@ class Employee(Base):
     )
 
 
+class EndOfDayReport(Base):
+    __tablename__ = 'end_of_day_reports'
+    __table_args__ = (
+        UniqueConstraint('company_id', 'location_id', 'report_date', name='uq_eod_company_store_date'),
+        Index('ix_eod_company_date', 'company_id', 'report_date'),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[str] = mapped_column(ForeignKey('companies.id'), index=True)
+    location_id: Mapped[str] = mapped_column(ForeignKey('locations.id'), index=True)
+    report_date: Mapped[date] = mapped_column(Date)
+    data: Mapped[dict] = mapped_column(JSON)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_by: Mapped[str] = mapped_column(ForeignKey('employees.id'))
+    updated_by: Mapped[str] = mapped_column(ForeignKey('employees.id'))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class Customer(Base):
     __tablename__ = "customers"
     id: Mapped[str] = mapped_column(String(36), primary_key=True)

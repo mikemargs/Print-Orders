@@ -1,0 +1,154 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import App from '../../App'
+import { ApiError, apiFetch } from '../../api/http'
+import { useSession } from '../../auth/SessionContext'
+import { useOnline } from '../../offline/OnlineState'
+import { issueSession } from '../issues/testFixtures'
+
+vi.mock('../../api/http',async original=>({...await original<typeof import('../../api/http')>(),apiFetch:vi.fn()}))
+vi.mock('../../auth/SessionContext',()=>({useSession:vi.fn()}))
+vi.mock('../../offline/OnlineState',()=>({useOnline:vi.fn()}))
+vi.mock('../dashboard/DashboardPage',()=>({DashboardPage:()=>null}))
+
+const store={id:'l2',name:'Selden',store_number:'5345',timezone:'America/New_York',active:true}
+const blankData=()=>({
+  cms:Object.fromEntries(['ups_ground','ups_air','ups_three_day','ups_dropoffs','amazon_consolidated','high_values','post_office'].map(key=>[key,{mon_fri:null,sat:null,sun:null}])),
+  packages:Object.fromEntries(['ups','amazon','post_office','fed_ex'].map(key=>[key,{mon_fri:null,sat:null,sun:null}])),
+  tasks:{garbage_removal:'',sanitize_counters:'',air_tracking_am:'',air_tracking_pm:'',access_point_returns:'',clean_floors:'',amazon_bags:'',rfid_printers:'',retail_rack:''},
+  supplies:Array.from({length:4},()=>({item:'',quantity:''})),
+  register_deposits:Array.from({length:3},()=>({cash:null,checks:null})),
+  deposit:{cash:null,checks:null,total:null},person_responsible:'',
+  additional:{cash_bags:null,coin_bags:null,stamp_books:null,mailbox_notices:null},
+  sales:{register_1:null,register_2:null,register_3:null,final_total:null},
+})
+const record=(date='2026-12-09')=>({id:`report-${date}`,location_id:'l2',report_date:date,version:1,data:blankData(),store,created_by:'e',updated_by:'e',updated_by_name:'Nick',created_at:'2026-12-09T20:00:00Z',updated_at:'2026-12-09T20:00:00Z'})
+let reports:ReturnType<typeof record>[]
+let saveError:Error|null
+afterEach(()=>vi.useRealTimers())
+beforeEach(()=>{
+  vi.clearAllMocks()
+  reports=[];saveError=null
+  vi.mocked(useSession).mockReturnValue({session:issueSession,loading:false,refresh:vi.fn(),setSession:vi.fn(),switchLocation:vi.fn(),logout:vi.fn()})
+  vi.mocked(useOnline).mockReturnValue({online:true,lastSyncAt:''})
+  vi.mocked(apiFetch).mockImplementation(async(path,options)=>{
+    if(path.startsWith('/api/end-of-day?'))return {reports:reports.map(row=>Object.fromEntries(Object.entries(row).filter(([key])=>key!=='data'))),total:reports.length}
+    if(path.startsWith('/api/end-of-day/l2/')){
+      const date=path.split('/').pop()!
+      const previous=reports.find(row=>row.report_date===date)
+      if(options?.method==='PUT'){
+        if(saveError)throw saveError
+        const body=JSON.parse(String(options.body))
+        const saved={...record(date),data:body.data,version:(previous?.version??0)+1}
+        reports=[saved,...reports.filter(row=>row.report_date!==date)]
+        return saved
+      }
+      return {report:previous??null,store}
+    }
+    throw new Error(path)
+  })
+})
+function mount(path='/end-of-day?location_id=l2&date=2026-12-09'){
+  const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
+  const page=()=> <QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><App/></MemoryRouter></QueryClientProvider>
+  return {page,...render(page())}
+}
+
+it('opens the section with the reference rows and saves blank cells separately from zero',async()=>{
+  mount()
+  expect(await screen.findByRole('link',{name:'End of Day'})).toBeInTheDocument()
+  const ground=await screen.findByLabelText('Total UPS Ground Shipments — Mon-Fri')
+  expect(ground).toHaveValue(null)
+  for(const text of ['CMS End Of Day Report','Packages Received','Every Day Tasks','Supplies Needed','POS End of Day Totals','Additional Items','Sales Totals'])expect(screen.getByText(text)).toBeInTheDocument()
+  fireEvent.change(ground,{target:{value:'12'}})
+  fireEvent.change(screen.getByLabelText('Total UPS Ground Shipments — Sat'),{target:{value:'0'}})
+  fireEvent.change(screen.getByLabelText('Register 1 Total Deposit Cash'),{target:{value:'125.25'}})
+  fireEvent.change(screen.getByLabelText('Air Tracking AM initials'),{target:{value:'NK'}})
+  fireEvent.change(screen.getByLabelText('Supplies Needed item 1'),{target:{value:'Tape'}})
+  fireEvent.click(screen.getByRole('button',{name:'Save report'}))
+  expect(await screen.findByRole('status')).toHaveTextContent('Report saved')
+  expect(reports[0].data.cms.ups_ground).toEqual({mon_fri:12,sat:0,sun:null})
+  expect(reports[0].data.register_deposits[0].cash).toBe('125.25')
+  expect(screen.getByRole('button',{name:'Print report'})).toBeEnabled()
+  expect(screen.getByRole('button',{name:'Open report 2026-12-09 Selden #5345'})).toBeInTheDocument()
+})
+
+it('preserves an unsaved report on conflict until the saved version is explicitly loaded',async()=>{
+  reports=[record()]
+  const latest={...record(),version:2,data:{...blankData(),person_responsible:'Updated staff'}}
+  saveError=new ApiError('This report changed on another device',409,latest)
+  mount()
+  const input=await screen.findByLabelText('Person Responsible for Deposit')
+  fireEvent.change(input,{target:{value:'My unsaved entry'}})
+  fireEvent.click(screen.getByRole('button',{name:'Save report'}))
+  expect(await screen.findByRole('alert')).toHaveTextContent('changed on another device')
+  expect(input).toHaveValue('My unsaved entry')
+  fireEvent.click(screen.getByRole('button',{name:'Load saved version'}))
+  expect(input).toHaveValue('Updated staff')
+})
+
+it('keeps entries while offline and disables saving',async()=>{
+  const {rerender,page}=mount()
+  const input=await screen.findByLabelText('Person Responsible for Deposit')
+  fireEvent.change(input,{target:{value:'NK'}})
+  vi.mocked(useOnline).mockReturnValue({online:false,lastSyncAt:''})
+  rerender(page())
+  expect(input).toHaveValue('NK')
+  expect(screen.getByRole('button',{name:'Save report'})).toBeDisabled()
+  expect(input).toBeDisabled()
+})
+
+it('keeps the selected business date when a closing report is saved after midnight',async()=>{
+  vi.useFakeTimers({toFake:['Date']})
+  vi.setSystemTime(new Date('2026-12-10T04:59:00Z'))
+  const {page,rerender}=mount('/end-of-day?location_id=l2')
+  const input=await screen.findByLabelText('Person Responsible for Deposit')
+  fireEvent.change(input,{target:{value:'Closing staff'}})
+  vi.setSystemTime(new Date('2026-12-10T05:01:00Z'))
+  rerender(page())
+  expect(screen.getByLabelText('Report date')).toHaveValue('2026-12-09')
+  expect(input).toHaveValue('Closing staff')
+  fireEvent.click(screen.getByRole('button',{name:'Save report'}))
+  await screen.findByRole('status')
+  expect(reports[0].report_date).toBe('2026-12-09')
+})
+
+it('keeps the report date and store fixed until a pending save finishes',async()=>{
+  const original=vi.mocked(apiFetch).getMockImplementation()!
+  let finish!:(value:ReturnType<typeof record>)=>void
+  vi.mocked(apiFetch).mockImplementation((path,options)=>options?.method==='PUT'?new Promise(resolve=>{finish=resolve}):original(path,options))
+  mount()
+  await screen.findByLabelText('Person Responsible for Deposit')
+  fireEvent.click(screen.getByRole('button',{name:'Save report'}))
+  expect(await screen.findByRole('button',{name:'Saving…'})).toBeDisabled()
+  expect(screen.getByLabelText('Report date')).toBeDisabled()
+  expect(screen.getByLabelText('Report store')).toBeDisabled()
+  await act(async()=>finish(record()))
+  expect(screen.getByLabelText('Report date')).toBeEnabled()
+})
+
+it('allows other-store reading but requires staff to switch stores before editing',async()=>{
+  vi.mocked(useSession).mockReturnValue({session:{...issueSession,employee:{...issueSession.employee,role:'employee'}},loading:false,refresh:vi.fn(),setSession:vi.fn(),switchLocation:vi.fn(),logout:vi.fn()})
+  reports=[record()]
+  mount()
+  expect(await screen.findByLabelText('Person Responsible for Deposit')).toBeDisabled()
+  expect(screen.getByRole('button',{name:'Save report'})).toBeDisabled()
+  expect(screen.getByRole('button',{name:'Print report'})).toBeEnabled()
+})
+
+it('opens historical reports and guards unsaved entries when the date changes',async()=>{
+  const old=record('2026-12-08');old.data.person_responsible='Prior day staff'
+  reports=[old]
+  const confirm=vi.spyOn(window,'confirm').mockReturnValue(false)
+  mount()
+  const input=await screen.findByLabelText('Person Responsible for Deposit')
+  fireEvent.change(input,{target:{value:'Unsaved'}})
+  fireEvent.click(screen.getByRole('button',{name:'Open report 2026-12-08 Selden #5345'}))
+  expect(input).toHaveValue('Unsaved')
+  confirm.mockReturnValue(true)
+  fireEvent.click(screen.getByRole('button',{name:'Open report 2026-12-08 Selden #5345'}))
+  await waitFor(()=>expect(screen.getByLabelText('Person Responsible for Deposit')).toHaveValue('Prior day staff'))
+  confirm.mockRestore()
+})

@@ -1,0 +1,128 @@
+import unittest
+
+import test_assets_routes
+from app.auth_context import AuthContext
+from app.database import Company, Employee, Location
+from app.web_sessions import create_employee_session
+
+
+class EndOfDayRouteTests(unittest.TestCase):
+    setUp = test_assets_routes.AssetRouteTests.setUp
+    tearDown = test_assets_routes.AssetRouteTests.tearDown
+    login = test_assets_routes.AssetRouteTests.login
+
+    def body(self, version=0):
+        return {'version': version, 'data': {
+            'cms': {'ups_ground': {'mon_fri': 12, 'sat': 0, 'sun': None}},
+            'packages': {'ups': {'mon_fri': 4}},
+            'tasks': {'garbage_removal': 'NK', 'air_tracking_am': 'AB', 'air_tracking_pm': 'CD'},
+            'supplies': [{'item': 'Tape', 'quantity': '2 cases'}, {}, {}, {}],
+            'register_deposits': [{'cash': '125.25', 'checks': None}, {}, {}],
+            'deposit': {'cash': '125.25', 'checks': '0.00', 'total': '125.25'},
+            'person_responsible': 'Nick', 'additional': {'cash_bags': 2},
+            'sales': {'register_1': '350.00', 'final_total': '350.00'},
+        }}
+
+    def test_save_reload_and_list_daily_reports_without_losing_blanks(self):
+        path = '/api/end-of-day/l1/2026-12-09'
+        empty = self.client.get(path)
+        self.assertEqual(empty.status_code, 200, empty.text)
+        self.assertIsNone(empty.json()['report'])
+        response = self.client.put(path, json=self.body(), headers=self.headers)
+        self.assertEqual(response.status_code, 201, response.text)
+        saved = response.json()
+        self.assertEqual(saved['report_date'], '2026-12-09')
+        self.assertEqual(saved['version'], 1)
+        self.assertEqual(saved['updated_by_name'], 'Supervisor')
+        self.assertEqual(saved['data']['cms']['ups_ground'], {'mon_fri': 12, 'sat': 0, 'sun': None})
+        self.assertEqual(saved['data']['register_deposits'][0]['cash'], '125.25')
+        self.assertIsNone(saved['data']['register_deposits'][0]['checks'])
+        self.assertEqual(saved['data']['tasks']['air_tracking_pm'], 'CD')
+        self.assertEqual(len(saved['data']['supplies']), 4)
+        self.assertEqual(self.client.get(path).json()['report']['data'], saved['data'])
+        self.assertTrue(self.client.get(path).json()['report']['updated_at'].endswith('+00:00'))
+        second = self.client.put('/api/end-of-day/l1/2026-12-10', json=self.body(), headers=self.headers)
+        self.assertEqual(second.status_code, 201, second.text)
+        history = self.client.get('/api/end-of-day?location_id=l1&limit=1').json()
+        self.assertEqual(history['total'], 2)
+        self.assertEqual(history['reports'][0]['report_date'], '2026-12-10')
+        self.assertNotIn('data', history['reports'][0])
+        older = self.client.get('/api/end-of-day?location_id=l1&limit=1&offset=1').json()
+        self.assertEqual(older['reports'][0]['id'], saved['id'])
+        filtered = self.client.get('/api/end-of-day?date_from=2026-12-09&date_to=2026-12-09').json()
+        self.assertEqual(filtered['total'], 1)
+
+    def test_duplicate_and_stale_saves_require_review(self):
+        path = '/api/end-of-day/l1/2026-12-09'
+        original = self.client.put(path, json=self.body(), headers=self.headers)
+        self.assertEqual(original.status_code, 201, original.text)
+        duplicate = self.client.put(path, json=self.body(), headers=self.headers)
+        self.assertEqual(duplicate.status_code, 409, duplicate.text)
+        self.assertEqual(duplicate.json()['current']['id'], original.json()['id'])
+        changed = self.body(1)
+        changed['data']['person_responsible'] = 'Updated staff'
+        updated = self.client.put(path, json=changed, headers=self.headers)
+        self.assertEqual(updated.status_code, 200, updated.text)
+        self.assertEqual(updated.json()['version'], 2)
+        stale = self.client.put(path, json=self.body(1), headers=self.headers)
+        self.assertEqual(stale.status_code, 409, stale.text)
+        self.assertEqual(stale.json()['current']['data']['person_responsible'], 'Updated staff')
+        self.assertEqual(self.client.get('/api/end-of-day').json()['total'], 1)
+
+    def test_employee_store_permissions_and_admin_cross_store(self):
+        self.login('e', 'employee', 'l1')
+        own = self.client.put('/api/end-of-day/l1/2026-12-09', json=self.body(), headers=self.headers)
+        self.assertEqual(own.status_code, 201, own.text)
+        denied = self.client.put('/api/end-of-day/l2/2026-12-09', json=self.body(), headers=self.headers)
+        self.assertEqual(denied.status_code, 403, denied.text)
+        self.login('a', 'admin', 'l1')
+        other = self.client.put('/api/end-of-day/l2/2026-12-09', json=self.body(), headers=self.headers)
+        self.assertEqual(other.status_code, 201, other.text)
+        self.assertEqual(self.client.get('/api/end-of-day').json()['total'], 2)
+
+    def test_authentication_csrf_and_company_boundaries(self):
+        path = '/api/end-of-day/l1/2026-12-09'
+        self.assertEqual(self.client.put(path, json=self.body()).status_code, 403)
+        self.assertEqual(self.client.put(path, json=self.body(), headers={'X-CSRF-Token': 'wrong'}).status_code, 403)
+        self.client.cookies.clear()
+        self.assertEqual(self.client.get('/api/end-of-day').status_code, 401)
+        self.login('a', 'admin', 'l1')
+        self.assertEqual(self.client.put(path, json=self.body(), headers=self.headers).status_code, 201)
+        with self.Session() as db:
+            db.add(Company(id='other', name='Other', code='OTHER', password_hash='x'))
+            db.flush()
+            db.add(Location(id='foreign-store', company_id='other', name='Other', store_number='9'))
+            db.add(Employee(id='foreign-admin', company_id='other', name='Other', role='admin', pin_hash='x', auth_version=1))
+            db.commit()
+        token, csrf = create_employee_session(AuthContext('other', 'foreign-admin', 'admin', 'foreign-store', 1))
+        self.client.cookies.set('pom_session', token)
+        self.assertEqual(self.client.get('/api/end-of-day').json()['total'], 0)
+        self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertEqual(self.client.put(path, json=self.body(), headers={'X-CSRF-Token': csrf}).status_code, 404)
+
+    def test_invalid_dates_values_and_unexpected_fields_are_rejected(self):
+        path = '/api/end-of-day/l1/2026-12-09'
+        self.assertEqual(self.client.put('/api/end-of-day/l1/2026-02-30', json=self.body(), headers=self.headers).status_code, 422)
+        for value in (-1, 1.5, True):
+            body = self.body()
+            body['data']['cms']['ups_ground']['mon_fri'] = value
+            self.assertEqual(self.client.put(path, json=body, headers=self.headers).status_code, 422)
+        for value in ('-1.00', '1.001', 'NaN', '1000000000.00'):
+            body = self.body()
+            body['data']['register_deposits'][0]['cash'] = value
+            self.assertEqual(self.client.put(path, json=body, headers=self.headers).status_code, 422)
+        body = self.body()
+        body['data']['unrecognized'] = 'no'
+        self.assertEqual(self.client.put(path, json=body, headers=self.headers).status_code, 422)
+        self.assertEqual(self.client.get('/api/end-of-day?date_from=2026-12-10&date_to=2026-12-01').status_code, 400)
+
+    def test_inactive_store_reports_remain_readable_but_cannot_be_changed(self):
+        self.login('a', 'admin', 'l1')
+        path = '/api/end-of-day/l2/2026-12-09'
+        self.assertEqual(self.client.put(path, json=self.body(), headers=self.headers).status_code, 201)
+        with self.Session() as db:
+            db.get(Location, 'l2').active = False
+            db.commit()
+        self.assertEqual(self.client.get(path).status_code, 200)
+        self.assertEqual(self.client.get('/api/end-of-day').json()['total'], 1)
+        self.assertEqual(self.client.put(path, json=self.body(1), headers=self.headers).status_code, 403)

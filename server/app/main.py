@@ -29,6 +29,7 @@ from .database import (
 from .hybrid_auth import hybrid_admin, hybrid_admin_mutation, hybrid_supervisor
 from .routers.catalog import router as catalog_router
 from .routers.customers import router as customers_router
+from .routers.end_of_day import router as end_of_day_router
 from .routers.equipment import router as equipment_router
 from .routers.files import router as files_router
 from .routers.inventory import router as inventory_router
@@ -273,6 +274,7 @@ app.include_router(web_auth_router)
 app.include_router(catalog_router)
 app.include_router(customers_router)
 app.include_router(equipment_router)
+app.include_router(end_of_day_router)
 app.include_router(inventory_router)
 app.include_router(orders_router)
 app.include_router(settings_router)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import uuid
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from app.database import (
     Company,
     Customer,
     Employee,
+    EndOfDayReport,
     InventoryAdjustment,
     InventoryItem,
     Location,
@@ -23,11 +25,51 @@ from app.database import (
     WorkOrder,
     engine,
 )
+from app.routers.end_of_day import get_report, save_report
 from app.routers.inventory import create_inventory_item
 from app.schemas.assets import InventoryItemCreate
+from app.schemas.end_of_day import EndOfDaySave
 from app.services.records import create_or_update_customer, create_or_update_order
+from fastapi import Response
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
+
+
+def end_of_day_smoke() -> None:
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        try:
+            with SessionLocal(bind=connection, join_transaction_mode="create_savepoint") as db:
+                company_id, location_id, employee_id = (str(uuid.uuid4()) for _ in range(3))
+                db.add(Company(id=company_id, name="EOD CI", code=f"EOD-{uuid.uuid4().hex}", password_hash="x"))
+                db.flush()
+                db.add(Location(id=location_id, company_id=company_id, name="CI Store", store_number="CI"))
+                db.add(Employee(id=employee_id, company_id=company_id, name="CI Admin", pin_hash="x", role="admin"))
+                db.commit()
+                auth = AuthContext(company_id, employee_id, "admin", location_id, 1)
+                day = date(2026, 12, 9)
+                body = EndOfDaySave(version=0, data={"register_deposits": [{"cash": "12.50"}, {}, {}]})
+                response = Response()
+                saved = save_report(location_id, day, body, response, auth, db)
+                if response.status_code != 201 or saved["data"]["register_deposits"][0]["cash"] != "12.50":
+                    raise AssertionError("End of Day save must preserve exact decimal values")
+                duplicate = save_report(location_id, day, body, Response(), auth, db)
+                if duplicate.status_code != 409:
+                    raise AssertionError("A second creator must review the existing daily report")
+                updated = save_report(location_id, day, EndOfDaySave(version=1, data={"person_responsible": "CI Admin"}), Response(), auth, db)
+                if updated["version"] != 2 or get_report(location_id, day, auth, db)["report"]["data"]["person_responsible"] != "CI Admin":
+                    raise AssertionError("End of Day updates must survive reopening")
+                with db.begin_nested():
+                    try:
+                        with db.begin_nested():
+                            db.add(EndOfDayReport(id=str(uuid.uuid4()), company_id=company_id, location_id=location_id, report_date=day, data={}, created_by=employee_id, updated_by=employee_id))
+                            db.flush()
+                    except IntegrityError:
+                        pass
+                    else:
+                        raise AssertionError("The database must prevent duplicate store/date reports")
+        finally:
+            transaction.rollback()
 
 
 def inventory_smoke() -> None:
@@ -176,6 +218,7 @@ def main() -> None:
             db.rollback()
 
     inventory_smoke()
+    end_of_day_smoke()
     print("PostgreSQL application and inventory smoke tests passed")
 
 
