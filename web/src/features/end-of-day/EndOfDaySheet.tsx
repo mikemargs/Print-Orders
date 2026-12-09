@@ -62,7 +62,7 @@ export function EndOfDaySheet({ data, store, date, onChange, disabled }: {
   }
   const columns = <colgroup><col className='eod-side-label' /><col /></colgroup>
   return <div className='eod-report-scroll'><div className='eod-sheet-frame'>
-    <fieldset className='eod-sheet' disabled={disabled} aria-label={`${store.name} End of Day report for ${date}`}>
+    <fieldset className='eod-sheet' data-store-number={store.store_number} disabled={disabled} aria-label={`${store.name} End of Day report for ${date}`}>
       <div className='eod-left'>
         <CountTable title='CMS End Of Day Report' rows={cmsRows} values={data.cms} onChange={(...args) => counts('cms', ...args)} />
         <CountTable title='Packages Received' rows={packageRows} values={data.packages} onChange={(...args) => counts('packages', ...args)} />
