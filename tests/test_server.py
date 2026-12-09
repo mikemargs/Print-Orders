@@ -266,7 +266,7 @@ class ServerIntegrationTests(unittest.TestCase):
         other_company_id = str(uuid.uuid4()); foreign_customer_id = str(uuid.uuid4()); foreign_location_id = str(uuid.uuid4())
         with SessionLocal() as db:
             db.add(Company(id=other_company_id, name="Foreign", code=f"FOREIGN-{uuid.uuid4().hex[:8]}", password_hash=hash_secret("pw"), active=True))
-            db.add(Customer(id=foreign_customer_id, company_id=other_company_id, company="Foreign Customer"))
+            db.add(Customer(id=foreign_customer_id, company_id=other_company_id))
             db.add(Location(id=foreign_location_id, company_id=other_company_id, name="Foreign Store", store_number="8888", active=True))
             db.commit()
         edit = {"operation_id": str(uuid.uuid4()), "entity_type": "order", "action": "upsert", "entity_id": order_id, "base_version": 1, "payload": {"customer_id": foreign_customer_id, "location_id": foreign_location_id, "description": "should reject"}}
