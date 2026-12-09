@@ -37,7 +37,7 @@ class CustomerPrivacyMigrationTests(unittest.TestCase):
             config.set_main_option('script_location', str(Path(__file__).resolve().parents[1] / 'server/alembic'))
             with patch.dict(os.environ, {'DATABASE_URL': url}):
                 command.stamp(config, '0015_work_order_payment')
-                command.upgrade(config, 'head')
+                command.upgrade(config, '0016_customer_privacy')
             with engine.connect() as db:
                 for field in ('company', 'first_name', 'last_name', 'phone', 'email', 'address1', 'address2', 'city', 'state', 'postal_code', 'notes'):
                     self.assertEqual(db.execute(text(f'SELECT {field} FROM customers WHERE id=\'old\'')).scalar_one(), '', field)
