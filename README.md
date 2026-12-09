@@ -91,6 +91,18 @@ npm run test:e2e
 The local cache is not the authoritative backup. Back up the central PostgreSQL database as described in `SECURITY_AND_BACKUPS.md`.
 
 
+## Inventory deletion
+
+Administrators can permanently delete an item from **Inventory & Equipment → Inventory**
+using its **Delete** action. Confirm the store, quantity, and item name, then type the
+exact item name to enable **Permanently delete**. This removes the selected item and
+all of its stock adjustment history. Shared catalog products and other stores’ items
+are preserved. Deletion requires an online connection and cannot be undone.
+
+Employees and supervisors cannot delete inventory items; this restriction is enforced
+by the API as well as the browser. If the item changes before deletion, cancel the
+confirmation and review the refreshed item before trying again.
+
 ## Customer Issues
 
 The browser app includes **Customer Issues** for manually tracking complaints,

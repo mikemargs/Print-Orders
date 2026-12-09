@@ -56,6 +56,9 @@ export const createInventoryItem = (input: InventoryItemInput) =>
 export const updateInventoryItem = (id:string,input:InventoryItemInput&{version:number}) =>
   apiFetch<InventoryItemRecord>(`/api/inventory/${id}`,{method:'PATCH',body:JSON.stringify(input)})
 
+export const deleteInventoryItem = (item: InventoryItemRecord) =>
+  apiFetch<void>(`/api/inventory/${encodeURIComponent(item.id)}?version=${item.version}`, { method: 'DELETE' })
+
 export const adjustInventoryItem = (
   item:InventoryItemRecord,
   mode:'add'|'remove'|'set',

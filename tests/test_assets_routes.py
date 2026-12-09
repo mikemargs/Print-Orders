@@ -6,7 +6,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -14,7 +14,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 os.environ.setdefault("JWT_SECRET", "asset-route-test-secret-longer-than-thirty-two")
 
 from app.auth_context import AuthContext
-from app.database import Base, Company, Employee, Location
+from app.database import (
+    Base,
+    CatalogProduct,
+    Company,
+    Employee,
+    InventoryAdjustment,
+    InventoryItem,
+    Location,
+)
 from app.main import app
 from app.web_sessions import create_employee_session, get_web_db
 
@@ -241,6 +249,131 @@ class AssetRouteTests(unittest.TestCase):
             headers=self.headers,
         )
         self.assertEqual(allowed.status_code, 201, allowed.text)
+
+    def test_admin_permanently_deletes_only_selected_inventory_and_its_history(self):
+        self.login("a", "admin", "l1")
+        with self.Session() as db:
+            db.add(CatalogProduct(
+                id="product", company_id="co", name="Paper", created_by="a", updated_by="a",
+            ))
+            db.commit()
+        items = []
+        for location_id in ("l1", "l2"):
+            response = self.client.post(
+                "/api/inventory", headers=self.headers,
+                json=self.inventory_body(location_id=location_id, catalog_product_id="product"),
+            )
+            self.assertEqual(response.status_code, 201, response.text)
+            items.append(response.json())
+        item, other_store_item = items
+        deleted = self.client.delete(
+            f"/api/inventory/{item['id']}?version={item['version']}", headers=self.headers,
+        )
+        self.assertEqual(deleted.status_code, 204, deleted.text)
+        self.assertEqual(deleted.content, b"")
+        with self.Session() as db:
+            self.assertIsNone(db.get(InventoryItem, item["id"]))
+            self.assertIsNone(db.scalar(select(InventoryAdjustment).where(
+                InventoryAdjustment.item_id == item["id"],
+            )))
+            self.assertIsNotNone(db.get(CatalogProduct, "product"))
+            self.assertIsNotNone(db.get(InventoryItem, other_store_item["id"]))
+            self.assertIsNotNone(db.scalar(select(InventoryAdjustment).where(
+                InventoryAdjustment.item_id == other_store_item["id"],
+            )))
+        listing = self.client.get("/api/inventory?include_inactive=true").json()
+        self.assertEqual([row["id"] for row in listing["items"]], [other_store_item["id"]])
+        self.assertEqual(self.client.get("/api/inventory/summary").json()["active_items"], 1)
+        self.assertEqual(self.client.get(f"/api/inventory/{item['id']}/history").status_code, 404)
+        self.assertEqual(self.client.delete(
+            f"/api/inventory/{item['id']}?version={item['version']}", headers=self.headers,
+        ).status_code, 404)
+
+    def test_inventory_delete_denies_employee_and_supervisor_direct_api_calls(self):
+        item = self.client.post(
+            "/api/inventory", json=self.inventory_body(), headers=self.headers,
+        ).json()
+        for employee, role in (("e", "employee"), ("s", "supervisor")):
+            with self.subTest(role=role):
+                self.login(employee, role, "l1")
+                response = self.client.delete(
+                    f"/api/inventory/{item['id']}?version={item['version']}", headers=self.headers,
+                )
+                self.assertEqual(response.status_code, 403, response.text)
+        self.assertEqual(self.client.get("/api/inventory").json()["total"], 1)
+        self.assertEqual(len(self.client.get(
+            f"/api/inventory/{item['id']}/history",
+        ).json()["adjustments"]), 1)
+
+    def test_inventory_delete_requires_session_and_csrf(self):
+        item = self.client.post(
+            "/api/inventory", json=self.inventory_body(), headers=self.headers,
+        ).json()
+        self.login("a", "admin", "l1")
+        path = f"/api/inventory/{item['id']}?version={item['version']}"
+        self.assertEqual(self.client.delete(path).status_code, 403)
+        self.assertEqual(self.client.delete(path, headers={"X-CSRF-Token": "wrong"}).status_code, 403)
+        self.client.cookies.clear()
+        self.assertEqual(self.client.delete(path, headers=self.headers).status_code, 401)
+        with self.Session() as db:
+            self.assertIsNotNone(db.get(InventoryItem, item["id"]))
+
+    def test_inventory_delete_rejects_stale_version_without_removing_history(self):
+        item = self.client.post(
+            "/api/inventory", json=self.inventory_body(), headers=self.headers,
+        ).json()
+        adjusted = self.client.post(
+            f"/api/inventory/{item['id']}/adjust", headers=self.headers,
+            json={"version": item["version"], "mode": "add", "quantity": 2, "reason": "Received"},
+        )
+        self.assertEqual(adjusted.status_code, 200, adjusted.text)
+        self.login("a", "admin", "l1")
+        path = f"/api/inventory/{item['id']}"
+        self.assertEqual(self.client.delete(path, headers=self.headers).status_code, 422)
+        self.assertEqual(self.client.delete(path + "?version=0", headers=self.headers).status_code, 422)
+        self.assertEqual(self.client.delete(
+            path + f"?version={item['version']}", headers=self.headers,
+        ).status_code, 409)
+        self.assertEqual(self.client.get("/api/inventory").json()["items"][0]["quantity"], 12)
+        self.assertEqual(len(self.client.get(path + "/history").json()["adjustments"]), 2)
+
+    def test_admin_can_delete_inactive_inventory_at_another_store(self):
+        self.login("a", "admin", "l1")
+        item = self.client.post(
+            "/api/inventory", headers=self.headers,
+            json=self.inventory_body(location_id="l2", active=False, quantity=0),
+        ).json()
+        response = self.client.delete(
+            f"/api/inventory/{item['id']}?version={item['version']}", headers=self.headers,
+        )
+        self.assertEqual(response.status_code, 204, response.text)
+        with self.Session() as db:
+            self.assertIsNone(db.get(InventoryItem, item["id"]))
+
+    def test_inventory_delete_cannot_cross_company_boundary(self):
+        item = self.client.post(
+            "/api/inventory", json=self.inventory_body(), headers=self.headers,
+        ).json()
+        with self.Session() as db:
+            db.add(Company(id="other", name="Other", code="OTHER", password_hash="x"))
+            db.flush()
+            db.add(Location(id="other-store", company_id="other", name="Other", store_number="1"))
+            db.add(Employee(
+                id="other-admin", company_id="other", name="Other admin", pin_hash="x",
+                role="admin", location_ids=[], auth_version=1,
+            ))
+            db.commit()
+        token, csrf = create_employee_session(AuthContext("other", "other-admin", "admin", "other-store", 1))
+        self.client.cookies.set("pom_session", token)
+        response = self.client.delete(
+            f"/api/inventory/{item['id']}?version={item['version']}", headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(response.status_code, 404, response.text)
+        with self.Session() as db:
+            self.assertIsNotNone(db.get(InventoryItem, item["id"]))
+            self.assertIsNotNone(db.scalar(select(InventoryAdjustment).where(
+                InventoryAdjustment.item_id == item["id"],
+            )))
 
     def test_equipment_issue_service_history_and_summary(self):
         created = self.client.post(
