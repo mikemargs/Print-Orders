@@ -33,7 +33,6 @@ from .routers.equipment import router as equipment_router
 from .routers.files import router as files_router
 from .routers.inventory import router as inventory_router
 from .routers.issues import router as issues_router
-from .routers.mailboxes import router as mailboxes_router
 from .routers.operations import router as operations_router
 from .routers.orders import router as orders_router
 from .routers.settings import router as settings_router
@@ -131,7 +130,6 @@ class OrderMutationPayload(BaseModel):
     description: str | None = Field(default=None, max_length=300)
     artwork_path: str | None = None
     production_notes: str | None = None
-    customer_notes: str | None = None
     tax_rate: Decimal | None = Field(default=None, ge=0, le=100)
     deposit: Decimal | None = Field(default=None, ge=0)
     paid_in_full: StrictBool | None = None
@@ -280,7 +278,6 @@ app.include_router(orders_router)
 app.include_router(settings_router)
 app.include_router(issues_router)
 app.include_router(operations_router)
-app.include_router(mailboxes_router)
 app.include_router(shipping_router)
 app.include_router(tasks_router)
 app.include_router(files_router)

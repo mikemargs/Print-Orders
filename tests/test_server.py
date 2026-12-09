@@ -170,11 +170,7 @@ class ServerIntegrationTests(unittest.TestCase):
             "action": "upsert",
             "entity_id": customer_id,
             "base_version": 0,
-            "payload": {
-                "company": "Integration Customer",
-                "first_name": "Sam",
-                "last_name": "Jones",
-            },
+            "payload": {},
         }
         response = self.client.post(
             "/api/sync/push", headers=self.headers, json={"operations": [customer_op]}
@@ -215,14 +211,14 @@ class ServerIntegrationTests(unittest.TestCase):
 
         duplicate_edit = dict(customer_op)
         duplicate_edit["operation_id"] = str(uuid.uuid4())
-        duplicate_edit["payload"] = {"company": "Stale Edit"}
+        duplicate_edit["payload"] = {"tax_exempt": True}
         conflict = self.client.post(
             "/api/sync/push",
             headers=self.headers,
             json={"operations": [duplicate_edit]},
         ).json()["results"][0]
         self.assertEqual(conflict["status"], "conflict")
-        self.assertEqual(conflict["server"]["company"], "Integration Customer")
+        self.assertEqual(conflict["server"]["id"], customer_id)
 
         pulled = self.client.get("/api/sync/pull?cursor=0", headers=self.headers).json()
         self.assertGreaterEqual(len(pulled["events"]), 2)
@@ -245,14 +241,14 @@ class ServerIntegrationTests(unittest.TestCase):
         first_entity = str(uuid.uuid4())
         first = self.client.post(
             "/api/sync/push", headers=self.headers,
-            json={"operations": [{"operation_id": shared_op_id, "entity_type": "customer", "action": "upsert", "entity_id": first_entity, "base_version": 0, "payload": {"company": "First tenant"}}]},
+            json={"operations": [{"operation_id": shared_op_id, "entity_type": "customer", "action": "upsert", "entity_id": first_entity, "base_version": 0, "payload": {}}]},
         )
         self.assertEqual(first.status_code, 200, first.text)
         second_entity = str(uuid.uuid4())
         other_token = make_token(other_company_id, "employee", other_employee_id, "admin", location_id=other_location_id, auth_version=1)
         second = self.client.post(
             "/api/sync/push", headers={"Authorization": f"Bearer {other_token}"},
-            json={"operations": [{"operation_id": shared_op_id, "entity_type": "customer", "action": "upsert", "entity_id": second_entity, "base_version": 0, "payload": {"company": "Second tenant"}}]},
+            json={"operations": [{"operation_id": shared_op_id, "entity_type": "customer", "action": "upsert", "entity_id": second_entity, "base_version": 0, "payload": {}}]},
         )
         self.assertEqual(second.status_code, 200, second.text)
         self.assertEqual(second.json()["results"][0]["entity_id"], second_entity)
@@ -261,7 +257,7 @@ class ServerIntegrationTests(unittest.TestCase):
     def test_existing_order_rejects_foreign_relationships(self):
         customer_id = str(uuid.uuid4())
         order_id = str(uuid.uuid4())
-        create_customer = {"operation_id": str(uuid.uuid4()), "entity_type": "customer", "action": "upsert", "entity_id": customer_id, "base_version": 0, "payload": {"company": "Owned"}}
+        create_customer = {"operation_id": str(uuid.uuid4()), "entity_type": "customer", "action": "upsert", "entity_id": customer_id, "base_version": 0, "payload": {}}
         self.client.post("/api/sync/push", headers=self.headers, json={"operations": [create_customer]})
         create_order = {"operation_id": str(uuid.uuid4()), "entity_type": "order", "action": "upsert", "entity_id": order_id, "base_version": 0, "payload": {"customer_id": customer_id, "location_id": self.location["id"], "order_number": "OWNED-1", "status": "New", "priority": "Normal", "received_date": "2026-10-03", "items": [{"item_name": "Poster", "quantity": 1, "unit_price": 10}]}}
         made = self.client.post("/api/sync/push", headers=self.headers, json={"operations": [create_order]}).json()["results"][0]
@@ -270,7 +266,7 @@ class ServerIntegrationTests(unittest.TestCase):
         other_company_id = str(uuid.uuid4()); foreign_customer_id = str(uuid.uuid4()); foreign_location_id = str(uuid.uuid4())
         with SessionLocal() as db:
             db.add(Company(id=other_company_id, name="Foreign", code=f"FOREIGN-{uuid.uuid4().hex[:8]}", password_hash=hash_secret("pw"), active=True))
-            db.add(Customer(id=foreign_customer_id, company_id=other_company_id, company="Foreign Customer"))
+            db.add(Customer(id=foreign_customer_id, company_id=other_company_id))
             db.add(Location(id=foreign_location_id, company_id=other_company_id, name="Foreign Store", store_number="8888", active=True))
             db.commit()
         edit = {"operation_id": str(uuid.uuid4()), "entity_type": "order", "action": "upsert", "entity_id": order_id, "base_version": 1, "payload": {"customer_id": foreign_customer_id, "location_id": foreign_location_id, "description": "should reject"}}
@@ -288,7 +284,7 @@ class ServerIntegrationTests(unittest.TestCase):
         self.assertEqual(login.status_code, 200, login.text)
         token = login.json()["token"]
         customer_id = str(uuid.uuid4())
-        self.client.post("/api/sync/push", headers=self.headers, json={"operations": [{"operation_id": str(uuid.uuid4()), "entity_type": "customer", "action": "upsert", "entity_id": customer_id, "base_version": 0, "payload": {"company": "Store Customer"}}]})
+        self.client.post("/api/sync/push", headers=self.headers, json={"operations": [{"operation_id": str(uuid.uuid4()), "entity_type": "customer", "action": "upsert", "entity_id": customer_id, "base_version": 0, "payload": {}}]})
         order_id = str(uuid.uuid4())
         made = self.client.post("/api/sync/push", headers=self.headers, json={"operations": [{"operation_id": str(uuid.uuid4()), "entity_type": "order", "action": "upsert", "entity_id": order_id, "base_version": 0, "payload": {"customer_id": customer_id, "location_id": other_location["id"], "order_number": "OTHERSTORE", "status": "New", "priority": "Normal", "received_date": "2026-10-03", "items": [{"item_name": "Sign", "quantity": 1, "unit_price": 5}]}}]}).json()["results"][0]
         self.assertEqual(made["status"], "applied")
@@ -315,7 +311,7 @@ class ServerIntegrationTests(unittest.TestCase):
 
     def test_order_payload_validation_and_half_up_rounding(self):
         customer_id = str(uuid.uuid4())
-        self.client.post("/api/sync/push", headers=self.headers, json={"operations": [{"operation_id": str(uuid.uuid4()), "entity_type": "customer", "action": "upsert", "entity_id": customer_id, "base_version": 0, "payload": {"company": "Validation Customer"}}]})
+        self.client.post("/api/sync/push", headers=self.headers, json={"operations": [{"operation_id": str(uuid.uuid4()), "entity_type": "customer", "action": "upsert", "entity_id": customer_id, "base_version": 0, "payload": {}}]})
         invalid = self.client.post("/api/sync/push", headers=self.headers, json={"operations": [{"operation_id": str(uuid.uuid4()), "entity_type": "order", "action": "upsert", "entity_id": str(uuid.uuid4()), "base_version": 0, "payload": {"customer_id": customer_id, "location_id": self.location["id"], "order_number": "BAD", "status": "Bananas", "priority": "Normal", "received_date": "not-a-date", "items": [{"item_name": "Bad", "quantity": -1, "unit_price": -2}]}}]}).json()["results"][0]
         self.assertEqual(invalid["status"], "invalid")
 
@@ -359,7 +355,7 @@ class ServerIntegrationTests(unittest.TestCase):
 
     def test_sync_snapshot_returns_current_state_and_cursor(self):
         customer_id = str(uuid.uuid4())
-        self.client.post("/api/sync/push", headers=self.headers, json={"operations": [{"operation_id": str(uuid.uuid4()), "entity_type": "customer", "action": "upsert", "entity_id": customer_id, "base_version": 0, "payload": {"company": "Snapshot Customer"}}]})
+        self.client.post("/api/sync/push", headers=self.headers, json={"operations": [{"operation_id": str(uuid.uuid4()), "entity_type": "customer", "action": "upsert", "entity_id": customer_id, "base_version": 0, "payload": {}}]})
         response = self.client.get("/api/sync/snapshot", headers=self.headers)
         self.assertEqual(response.status_code, 200, response.text)
         body = response.json()
@@ -421,16 +417,16 @@ class ServerIntegrationTests(unittest.TestCase):
         client, csrf = self._login_web_admin()
         try:
             before = self.client.get("/api/sync/pull?cursor=0", headers=self.headers).json()["cursor"]
-            denied = client.post("/api/customers", json={"company":"Web Customer"})
+            denied = client.post("/api/customers", json={})
             self.assertEqual(denied.status_code,403)
-            created = client.post("/api/customers", headers={"X-CSRF-Token":csrf}, json={"company":"Web Customer","first_name":"Alex"})
+            created = client.post("/api/customers", headers={"X-CSRF-Token":csrf}, json={})
             self.assertEqual(created.status_code,201,created.text)
             customer = created.json(); self.assertEqual(customer["version"],1)
-            listed = client.get("/api/customers?search=Web%20Customer").json()["customers"]
+            listed = client.get(f"/api/customers?search={customer['id']}").json()["customers"]
             self.assertTrue(any(x["id"] == customer["id"] for x in listed))
-            updated = client.patch(f"/api/customers/{customer['id']}", headers={"X-CSRF-Token":csrf}, json={"version":1,"company":"Web Customer Updated"})
+            updated = client.patch(f"/api/customers/{customer['id']}", headers={"X-CSRF-Token":csrf}, json={"version":1})
             self.assertEqual(updated.status_code,200,updated.text); self.assertEqual(updated.json()["version"],2)
-            stale = client.patch(f"/api/customers/{customer['id']}", headers={"X-CSRF-Token":csrf}, json={"version":1,"company":"Stale"})
+            stale = client.patch(f"/api/customers/{customer['id']}", headers={"X-CSRF-Token":csrf}, json={"version":1})
             self.assertEqual(stale.status_code,409,stale.text); self.assertIn("current", stale.json())
             events = self.client.get(f"/api/sync/pull?cursor={before}", headers=self.headers).json()["events"]
             self.assertTrue(any(x["entity_id"] == customer["id"] for x in events))
@@ -440,7 +436,7 @@ class ServerIntegrationTests(unittest.TestCase):
     def test_web_order_crud_filters_and_authoritative_totals(self):
         client, csrf = self._login_web_admin()
         try:
-            customer = client.post("/api/customers", headers={"X-CSRF-Token":csrf}, json={"company":"Order Web Customer"}).json()
+            customer = client.post("/api/customers", headers={"X-CSRF-Token":csrf}, json={}).json()
             order = client.post("/api/orders", headers={"X-CSRF-Token":csrf}, json={"customer_id":customer["id"],"location_id":self.location["id"],"status":"New","priority":"Rush","received_date":"2026-10-03","due_date":"2026-10-08","tax_rate":8.625,"items":[{"item_name":"Poster","quantity":1,"unit_price":100}]})
             self.assertEqual(order.status_code,201,order.text)
             body=order.json(); self.assertEqual(body["total"],108.63); self.assertTrue(body["order_number"])
@@ -459,7 +455,7 @@ class ServerIntegrationTests(unittest.TestCase):
             customer = client.post(
                 "/api/customers",
                 headers={"X-CSRF-Token": csrf},
-                json={"company": "Notification Customer"},
+                json={},
             ).json()
             with patch("app.routers.orders.queue_work_order_created") as notify:
                 response = client.post(
@@ -487,7 +483,7 @@ class ServerIntegrationTests(unittest.TestCase):
             customer = client.post(
                 "/api/customers",
                 headers={"X-CSRF-Token": csrf},
-                json={"company": "Synced Notification Customer"},
+                json={},
             ).json()
         finally:
             client.__exit__(None, None, None)
@@ -541,7 +537,7 @@ class ServerIntegrationTests(unittest.TestCase):
         storage = FakeStorageAdapter(); set_storage(storage)
         client, csrf = self._login_web_admin()
         try:
-            customer = client.post("/api/customers", headers={"X-CSRF-Token":csrf}, json={"company":"Artwork Customer"}).json()
+            customer = client.post("/api/customers", headers={"X-CSRF-Token":csrf}, json={}).json()
             order = client.post("/api/orders", headers={"X-CSRF-Token":csrf}, json={"customer_id":customer["id"],"location_id":self.location["id"],"status":"New","priority":"Normal","received_date":"2026-10-03","items":[{"item_name":"Banner","quantity":1,"unit_price":10}]}).json()
             other_order = client.post("/api/orders", headers={"X-CSRF-Token":csrf}, json={"customer_id":customer["id"],"location_id":self.location["id"],"status":"New","priority":"Normal","received_date":"2026-10-03","items":[{"item_name":"Poster","quantity":1,"unit_price":8}]}).json()
 
@@ -597,7 +593,7 @@ class ServerIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             first = LocalStore(Path(folder) / "first-store.db")
             first.cache_bootstrap(api.bootstrap())
-            customer_id = first.save_customer({"company": "Desktop Round Trip"})
+            customer_id = first.save_customer({})
             order_id = first.save_order(
                 {
                     "customer_id": customer_id,
@@ -619,7 +615,7 @@ class ServerIntegrationTests(unittest.TestCase):
             second = LocalStore(Path(folder) / "second-store.db")
             result = sync_once(second, api)
             self.assertGreaterEqual(result["pulled"], 0)
-            self.assertEqual(second.get_customer(customer_id)["company"], "Desktop Round Trip")
+            self.assertEqual(second.get_customer(customer_id)["id"], customer_id)
             self.assertEqual(second.get_order(order_id)["description"], "Round-trip order")
 
 

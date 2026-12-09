@@ -1,19 +1,15 @@
+import { customerLabel } from './customerLabel'
 import { SummaryCard } from '../../components/SummaryCard'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { apiFetch } from '../../api/http'
 import { listIssues } from '../../api/issues'
-import { listMailboxes } from '../../api/mailboxes'
 import { listTasks } from '../../api/tasks'
 import { listShippingCases } from '../../api/shipping'
 import type { Customer, WorkOrder } from '../../api/types'
 import { useSession } from '../../auth/SessionContext'
 import { useOnline } from '../../offline/OnlineState'
 import { cacheCustomers, cacheOrders, cachedCustomer, cachedOrders } from '../../offline/db'
-
-function displayName(customer: Customer) {
-  return customer.company || `${customer.first_name} ${customer.last_name}`.trim() || 'Unnamed customer'
-}
 
 export function CustomerProfile() {
   const { id } = useParams()
@@ -23,7 +19,7 @@ export function CustomerProfile() {
     queryKey: ['customer-profile-counts', session?.company.id, id],
     staleTime: 0,
     enabled: Boolean(id) && online,
-    queryFn: () => apiFetch<Record<'active_orders'|'all_orders'|'open_issues'|'open_tasks'|'active_mailboxes'|'open_shipping',number>>(`/api/customers/${id}/summary`),
+    queryFn: () => apiFetch<Record<'active_orders'|'all_orders'|'open_issues'|'open_tasks'|'open_shipping',number>>(`/api/customers/${id}/summary`),
   })
 
   const customer = useQuery({
@@ -66,12 +62,6 @@ export function CustomerProfile() {
     queryFn: () => listTasks({ customer_id: id, open_only: false, limit: 250 }),
   })
 
-  const mailboxes = useQuery({
-    queryKey: ['customer-profile-mailboxes', id],
-    enabled: Boolean(id) && online,
-    queryFn: () => listMailboxes({ customer_id: id, limit: 250 }),
-  })
-
   const shipping = useQuery({
     queryKey: ['customer-profile-shipping', id],
     enabled: Boolean(id) && online,
@@ -85,41 +75,32 @@ export function CustomerProfile() {
   const allOrders = [...(orders.data ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
   const allIssues = issues.data?.issues ?? []
   const allTasks = tasks.data?.tasks ?? []
-  const allMailboxes = mailboxes.data?.mailboxes ?? []
   const allShipping = shipping.data?.cases ?? []
   const locationMap = new Map((session?.locations ?? []).map(location => [location.id, location]))
-  const address = [row.address1, row.address2, row.city, row.state, row.postal_code].filter(Boolean).join(', ')
 
-  return <section>
+  return <section className="customer-profile">
     <div className="page-heading">
-      <div><h1>{displayName(row)}</h1><p className="muted">Customer 360° profile{!online ? ' · cached data' : ''}</p></div>
+      <div><h1>{customerLabel(row)}</h1><p className="muted">Customer 360° profile{!online ? ' · cached data' : ''}</p></div>
       <div className="button-row">
         {online && <Link className="button" to={`/customers/${row.id}/edit`}>Edit Customer</Link>}
         {online && <Link className="button secondary" to={`/orders/new?customer_id=${row.id}`}>New Work Order</Link>}
         {online && <Link className="button secondary" to={`/issues/new?customer_id=${row.id}`}>New Customer Issue</Link>}
         {online && <Link className="button secondary" to={`/tasks?customer_id=${row.id}&new=1`}>New Task</Link>}
-        {online && <Link className="button secondary" to={`/mailboxes?customer_id=${row.id}&new=1`}>New Mailbox</Link>}
         {online && <Link className="button secondary" to={`/shipping?customer_id=${row.id}&new=1`}>New Shipping Case</Link>}
         <Link className="button secondary" to="/customers">Back</Link>
       </div>
     </div>
 
     <div className="panel detail-grid">
-      <div><span>Contact</span><strong>{`${row.first_name} ${row.last_name}`.trim() || '—'}</strong></div>
-      <div><span>Company</span><strong>{row.company || '—'}</strong></div>
-      <div><span>Phone</span><strong>{row.phone || '—'}</strong></div>
-      <div><span>Email</span><strong>{row.email || '—'}</strong></div>
-      <div className="span-2"><span>Address</span><strong>{address || '—'}</strong></div>
+      <div><span>Customer ID</span><strong>{row.id}</strong></div>
       <div><span>Tax status</span><strong>{row.tax_exempt ? 'Tax exempt' : 'Taxable'}</strong></div>
       <div><span>Last updated</span><strong>{new Date(row.updated_at).toLocaleString()}</strong></div>
-      {row.notes && <div className="span-2"><span>Customer notes</span><strong className="prewrap">{row.notes}</strong></div>}
     </div>
 
     <div className="metric-grid customer-profile-metrics">
       <SummaryCard to={`/orders?view=pending&customer_id=${id}`}><span>Active print orders</span><strong>{online?(counts.data?.active_orders??'—'):allOrders.filter(order=>!['Completed','Cancelled'].includes(order.status)).length}</strong></SummaryCard>
       <SummaryCard disabled={!online} to={`/issues?view=open&customer_id=${id}`}><span>Open customer issues</span><strong>{online ? counts.data?.open_issues??'—' : '—'}</strong></SummaryCard>
       <SummaryCard disabled={!online} to={`/tasks?view=open&customer_id=${id}`}><span>Open tasks</span><strong>{online ? counts.data?.open_tasks??'—' : '—'}</strong></SummaryCard>
-      <SummaryCard disabled={!online} to={`/mailboxes?view=active&customer_id=${id}`}><span>Active mailboxes</span><strong>{online ? counts.data?.active_mailboxes??'—' : '—'}</strong></SummaryCard>
       <SummaryCard disabled={!online} to={`/shipping?view=open&customer_id=${id}`}><span>Open shipping cases</span><strong>{online ? counts.data?.open_shipping??'—' : '—'}</strong></SummaryCard>
       <SummaryCard to={`/orders?view=all&customer_id=${id}`}><span>Print orders on file</span><strong>{online?(counts.data?.all_orders??'—'):allOrders.length}</strong></SummaryCard>
     </div>
@@ -133,16 +114,6 @@ export function CustomerProfile() {
           <td>{item.store?`${item.store.name} #${item.store.store_number}`:'—'}</td><td>{item.case_type}</td><td>{item.status}</td><td>{item.follow_up_date||'—'}</td><td>{item.carrier_reference||'—'}</td><td>${Number(item.amount_approved).toFixed(2)}</td>
         </tr>)}</tbody>
       </table></div> : <p className="empty-state">No shipping cases are linked to this customer.</p>}
-    </div>
-
-    <div className="panel">
-      <div className="section-heading"><h2>Mailboxes</h2><Link to={`/mailboxes?customer_id=${row.id}`}>View mailboxes</Link></div>
-      {!online ? <p className="muted">Mailbox records require an online connection.</p> : mailboxes.isLoading ? <p>Loading mailboxes…</p> : allMailboxes.length ? <div className="table-wrap"><table>
-        <thead><tr><th>Mailbox</th><th>Store</th><th>Status</th><th>Renewal</th><th>Compliance</th><th>Balance</th></tr></thead>
-        <tbody>{allMailboxes.map(mailbox => <tr key={mailbox.id} className={mailbox.days_overdue>0?'overdue-row':undefined}>
-          <td><strong>#{mailbox.mailbox_number}</strong></td><td>{mailbox.store?`${mailbox.store.name} #${mailbox.store.store_number}`:'—'}</td><td>{mailbox.status}</td><td>{mailbox.renewal_date||'No date'}{mailbox.days_overdue>0&&<small className="issue-meta">{mailbox.days_overdue} days overdue</small>}</td><td>{mailbox.compliance_complete?'Complete':mailbox.missing_compliance.join(', ')}</td><td>${Number(mailbox.balance_due).toFixed(2)}</td>
-        </tr>)}</tbody>
-      </table></div> : <p className="empty-state">No mailboxes are linked to this customer.</p>}
     </div>
 
     <div className="panel">

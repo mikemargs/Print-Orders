@@ -23,7 +23,7 @@ beforeEach(()=>{
 })
 function mount(path='/issues/i'){return render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><MemoryRouter initialEntries={[path]}><Routes><Route path='/issues/new' element={<IssueEditor/>}/><Route path='/issues/:id' element={<IssueEditor/>}/></Routes></MemoryRouter></QueryClientProvider>)}
 it('creates a case using selected customer and active store',async()=>{
- mount('/issues/new');await screen.findByRole('option',{name:'Test customer'})
+ mount('/issues/new');await screen.findByRole('option',{name:'Customer c'})
  fireEvent.change(screen.getByLabelText('Customer'),{target:{value:'c'}})
  fireEvent.change(screen.getByLabelText('Case title'),{target:{value:'New complaint'}})
  fireEvent.change(screen.getByLabelText('Issue description'),{target:{value:'Details'}})
@@ -68,7 +68,7 @@ it('loads customer choices within the customer API page limit, including later p
   }
   return original(path,opts)
  })
- mount('/issues/new');expect(await screen.findByRole('option',{name:'Last customer'})).toBeInTheDocument()
+ mount('/issues/new');expect(await screen.findByRole('option',{name:'Customer last'})).toBeInTheDocument()
 })
 it('preserves unrelated unsaved case text when logging a communication',async()=>{
  mount();await screen.findByDisplayValue('Wrong package')

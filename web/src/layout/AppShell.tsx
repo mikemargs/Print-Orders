@@ -65,7 +65,6 @@ export function AppShell() {
       <NavLink to="/" end>Main Dashboard</NavLink>
       <NavLink to="/orders">Work Orders</NavLink>
       <NavLink to="/customers">Customers</NavLink>
-      <NavLink to="/mailboxes">Mailboxes</NavLink>
       <NavLink to="/shipping">Shipping / Claims</NavLink>
       <NavLink to="/operations">Store Operations</NavLink>
       <NavLink to="/assets">Inventory & Equipment</NavLink>

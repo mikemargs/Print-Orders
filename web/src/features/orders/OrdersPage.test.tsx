@@ -36,7 +36,6 @@ const baseOrder = {
   po_number: '',
   artwork_path: '',
   production_notes: '',
-  customer_notes: '',
   tax_rate: 0,
   deposit: 0,
   discount: 0,
@@ -81,7 +80,7 @@ describe('Work Orders artwork status', () => {
 
     expect(await screen.findByText('WO-1')).toBeInTheDocument()
     const headers = screen.getAllByRole('columnheader').map(header => header.textContent)
-    expect(headers).toEqual(['Order', 'Status', 'Priority', 'Due', 'Description', 'Artwork', 'Total', 'Payment', 'Balance'])
+    expect(headers).toEqual(['Order', 'Status', 'Priority', 'Due', 'Description', 'Artwork', 'Total', 'Payment', 'Balance', 'Actions'])
     expect(screen.getByText('Uploaded')).toBeInTheDocument()
     expect(screen.getByText('Not Uploaded')).toBeInTheDocument()
   })

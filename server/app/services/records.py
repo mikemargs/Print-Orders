@@ -11,14 +11,11 @@ from ..auth_context import AuthContext
 from ..database import CatalogProduct, Company, Customer, Location, SyncEvent, WorkOrder, utcnow
 from .common import Conflict, Forbidden, Invalid
 
-CUSTOMER_FIELDS = {
-    "company", "first_name", "last_name", "phone", "email", "address1", "address2",
-    "city", "state", "postal_code", "tax_exempt", "notes",
-}
+CUSTOMER_FIELDS = {"tax_exempt"}
 ORDER_FIELDS = {
     "customer_id", "location_id", "order_number", "status", "priority", "received_date",
     "due_date", "assigned_to", "delivery_method", "po_number", "description", "artwork_path",
-    "production_notes", "customer_notes", "tax_rate", "deposit", "paid_in_full", "discount",
+    "production_notes", "tax_rate", "deposit", "paid_in_full", "discount",
     "discount_mode", "discount_percent", "items",
 }
 ORDER_STATUSES = {"Quote","New","Awaiting Artwork","Proof Sent","Proof Approved","In Production","Ready for Pickup","Completed","On Hold","Cancelled"}
@@ -27,10 +24,6 @@ DISCOUNT_MODES = {"amount", "percent"}
 MAX_MONEY = Decimal("9999999999.99")
 MAX_TAX_RATE = Decimal("999.9999")
 MAX_DISCOUNT_PERCENT = Decimal(100)
-CUSTOMER_TEXT_LIMITS = {
-    "company": 180, "first_name": 100, "last_name": 100, "phone": 60, "email": 180,
-    "address1": 180, "address2": 180, "city": 100, "state": 60, "postal_code": 30,
-}
 ORDER_TEXT_LIMITS = {
     "order_number": 70, "assigned_to": 120, "delivery_method": 50, "po_number": 80,
     "description": 300,
@@ -86,7 +79,12 @@ def _check_expected(record, expected_version: int) -> None:
 
 def create_or_update_customer(db: Session, auth: AuthContext, customer_id: str, expected_version: int, payload: dict) -> Customer:
     payload = dict(payload)
-    _normalize_bounded_text(payload, CUSTOMER_TEXT_LIMITS)
+    legacy_empty_fields = {"company", "first_name", "last_name", "phone", "email", "address1", "address2", "city", "state", "postal_code", "notes"}
+    for key in set(payload) - CUSTOMER_FIELDS:
+        if key in legacy_empty_fields and payload[key] in ("", None):
+            payload.pop(key)
+        else:
+            raise Invalid("Customer personal fields and user-assigned IDs are no longer supported")
     record = db.scalar(select(Customer).where(Customer.id == customer_id).with_for_update())
     if record and record.company_id != auth.company_id:
         raise Forbidden("Record belongs to another company")
@@ -127,6 +125,8 @@ def _validate_date(value: str, label: str) -> None:
 
 
 def validate_order_payload(payload: dict) -> None:
+    if payload.get("customer_notes"):
+        raise Invalid("Personal customer notes are no longer supported")
     if "paid_in_full" in payload and not isinstance(payload["paid_in_full"], bool):
         raise Invalid("paid_in_full must be a boolean")
     _normalize_bounded_text(payload, ORDER_TEXT_LIMITS)

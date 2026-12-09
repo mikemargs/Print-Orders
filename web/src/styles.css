@@ -56,3 +56,5 @@
 
 .metric-link{color:var(--text);text-decoration:none;cursor:pointer;transition:border-color .15s,box-shadow .15s}.metric-link:hover{border-color:var(--tups-blue);box-shadow:0 3px 12px rgba(8,75,114,.15)}.metric-link:focus-visible,.store-summary-card:focus-visible{outline:3px solid var(--tups-blue);outline-offset:3px}
 .inventory-delete-dialog{width:min(560px,calc(100% - 2rem));max-height:calc(100dvh - 2rem);overflow:auto;border:1px solid var(--border);border-radius:.75rem;padding:1.5rem;color:var(--text);background:var(--surface);box-shadow:0 20px 60px #0003}.inventory-delete-dialog::backdrop{background:#132c3db3}.inventory-delete-dialog h2,.inventory-delete-dialog p{margin:0;overflow-wrap:anywhere}.danger-button{background:#a32626}.danger-button:hover{background:#841c1c}.inventory-delete-dialog button:disabled{opacity:.55;cursor:not-allowed}
+
+.customer-profile .page-heading{flex-wrap:wrap;align-items:flex-start}.customer-profile .page-heading>div{min-width:0}.customer-profile .button-row{flex-wrap:wrap}.customer-profile h1,.customer-profile .detail-grid strong{overflow-wrap:anywhere}

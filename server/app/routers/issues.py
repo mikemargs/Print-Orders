@@ -79,9 +79,7 @@ def issue_query(auth, options):
                     for column in (
                         CustomerIssue.title,
                         CustomerIssue.reference,
-                        Customer.first_name,
-                        Customer.last_name,
-                        Customer.company,
+                        Customer.id,
                     )
                 )
             )

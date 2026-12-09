@@ -107,7 +107,7 @@ def serialize_issue(db: Session, row: CustomerIssue) -> dict:
     result["customer"] = (
         {
             key: getattr(customer, key)
-            for key in ["id", "company", "first_name", "last_name", "phone", "email"]
+            for key in ["id"]
         }
         if customer and customer.company_id == row.company_id
         else None

@@ -81,28 +81,6 @@ def apply_view(db, auth, query, model, view):
                 local_date_filter(db, auth, model, model.next_service_date, active_stores=True),
             ),
         }
-    elif kind == "mailboxes":
-        active = model.status != "Closed"
-        missing = or_(
-            *(
-                getattr(model, name).is_(False)
-                for name in (
-                    "primary_id_on_file",
-                    "secondary_id_on_file",
-                    "form_1583_complete",
-                    "msa_complete",
-                    "phone_verified",
-                )
-            )
-        )
-        predicates = {
-            "active": active,
-            "missing_compliance": and_(active, missing),
-            "overdue": and_(active, local_date_filter(db, auth, model, model.renewal_date)),
-            "due_30": and_(
-                active, local_date_filter(db, auth, model, model.renewal_date, upcoming=True)
-            ),
-        }
     elif kind == "shipping_cases":
         opened = model.status.notin_(["Denied", "Refunded", "Resolved"])
         predicates = {

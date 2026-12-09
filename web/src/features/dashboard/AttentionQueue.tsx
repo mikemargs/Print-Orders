@@ -4,7 +4,6 @@ import { listEquipment } from '../../api/equipment'
 import { listInventory } from '../../api/inventory'
 import { getOperationsSummary } from '../../api/operations'
 import { listIssues } from '../../api/issues'
-import { listMailboxes } from '../../api/mailboxes'
 import { listTasks } from '../../api/tasks'
 import { listShippingCases } from '../../api/shipping'
 import type { WorkOrder } from '../../api/types'
@@ -14,7 +13,7 @@ import { storeDate } from '../issues/time'
 
 type AttentionItem = {
   key: string
-  type: 'Print Order' | 'Task' | 'Customer Issue' | 'Mailbox' | 'Shipping Case' | 'Store Operations' | 'Inventory' | 'Equipment'
+  type: 'Print Order' | 'Task' | 'Customer Issue' | 'Shipping Case' | 'Store Operations' | 'Inventory' | 'Equipment'
   title: string
   store: string
   due: string
@@ -35,7 +34,6 @@ export function AttentionQueue({orders}:{orders:WorkOrder[]}) {
   const {online}=useOnline()
   const tasks=useQuery({queryKey:['dashboard-attention-tasks'],queryFn:()=>listTasks({open_only:true,limit:250}),enabled:online})
   const issues=useQuery({queryKey:['dashboard-attention-issues'],queryFn:()=>listIssues({unresolved_only:true,limit:250,offset:0}),enabled:online})
-  const mailboxes=useQuery({queryKey:['dashboard-attention-mailboxes'],queryFn:()=>listMailboxes({limit:250}),enabled:online})
   const shipping=useQuery({queryKey:['dashboard-attention-shipping'],queryFn:()=>listShippingCases({open_only:true,limit:250}),enabled:online})
   const operations=useQuery({queryKey:['dashboard-attention-operations'],queryFn:getOperationsSummary,enabled:online})
   const inventory=useQuery({queryKey:['dashboard-attention-inventory'],queryFn:()=>listInventory({low_stock:true,limit:250}),enabled:online})
@@ -73,22 +71,6 @@ export function AttentionQueue({orders}:{orders:WorkOrder[]}) {
       priority:task.priority,
       href:task.customer_id?`/tasks?customer_id=${task.customer_id}`:'/tasks',
       rank:Math.min(dueRank(task.due_date||'',today),task.priority==='Urgent'?1:urgent?2:3),
-    })
-  }
-
-  for(const mailbox of mailboxes.data?.mailboxes??[]){
-    if(mailbox.status==='Closed')continue
-    const attention=mailbox.days_overdue>0||mailbox.status==='Blocked'||!mailbox.compliance_complete
-    if(!attention)continue
-    items.push({
-      key:`mailbox-${mailbox.id}`,
-      type:'Mailbox',
-      title:`Mailbox #${mailbox.mailbox_number} · ${mailbox.customer?.company||`${mailbox.customer?.first_name||''} ${mailbox.customer?.last_name||''}`.trim()||'Customer'}`,
-      store:mailbox.store?`${mailbox.store.name} #${mailbox.store.store_number}`:'Unknown store',
-      due:mailbox.renewal_date||'No renewal date',
-      priority:mailbox.days_overdue>0?'Overdue':mailbox.status==='Blocked'?'Blocked':'Compliance',
-      href:mailbox.customer_id?`/mailboxes?customer_id=${mailbox.customer_id}`:'/mailboxes',
-      rank:mailbox.days_overdue>0?0:mailbox.status==='Blocked'?1:2,
     })
   }
 
@@ -178,6 +160,6 @@ export function AttentionQueue({orders}:{orders:WorkOrder[]}) {
       </tr>)}</tbody>
     </table></div>}
     {items.length>visible.length&&<p className="muted">Showing the 12 most urgent items.</p>}
-    {!online&&<p className="muted">Offline mode shows cached print-order attention only; mailboxes, shipping cases, store operations, inventory, equipment, tasks, and customer issues require a connection.</p>}
+    {!online&&<p className="muted">Offline mode shows cached print-order attention only; shipping cases, store operations, inventory, equipment, tasks, and customer issues require a connection.</p>}
   </div>
 }

@@ -51,13 +51,7 @@ def recipients_for_store(store_number: str) -> list[str]:
 def _customer_name(customer: Customer | None) -> str:
     if customer is None:
         return "Unknown customer"
-    company = (customer.company or "").strip()
-    person = " ".join(
-        part.strip() for part in (customer.first_name or "", customer.last_name or "") if part.strip()
-    )
-    if company and person:
-        return f"{company} ({person})"
-    return company or person or "Unnamed customer"
+    return f"Customer ID: {customer.id}"
 
 
 def _money(value) -> str:

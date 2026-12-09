@@ -7,9 +7,8 @@ export interface SessionInfo { csrf_token: string; company: Company; employee: E
 export interface CompanyStage { company: Company; locations: Location[]; employees: Employee[] }
 
 export interface Customer {
-  id: string; version: number; is_deleted: boolean; company: string; first_name: string; last_name: string;
-  phone: string; email: string; address1: string; address2: string; city: string; state: string;
-  postal_code: string; tax_exempt: boolean; notes: string; updated_at: string; updated_by: string
+  id: string; version: number; is_deleted: boolean; tax_exempt: boolean;
+  updated_at: string; updated_by: string
 }
 export interface LineItem {
   item_name?: string; description?: string; quantity: number; unit_price: number;
@@ -19,7 +18,7 @@ export interface LineItem {
 export interface WorkOrder {
   id: string; version: number; customer_id: string; location_id: string; order_number: string; status: string; priority: string;
   received_date: string; due_date: string; assigned_to: string; delivery_method: string; po_number: string; description: string;
-  artwork_path: string; production_notes: string; customer_notes: string; tax_rate: number; deposit: number; paid_in_full?: boolean; discount: number;
+  artwork_path: string; production_notes: string; tax_rate: number; deposit: number; paid_in_full?: boolean; discount: number;
   discount_mode: 'amount' | 'percent'; discount_percent: number; subtotal: number; total: number; balance: number;
   items: LineItem[]; updated_at: string; updated_by: string; is_deleted: boolean; has_artwork?: boolean
 }
@@ -35,21 +34,8 @@ export interface OperationalTask {
   created_at: string; updated_at: string; completed_at: string | null;
   store?: { id: string; name: string; store_number: string; timezone?: string } | null;
   assignee?: { id: string; name: string } | null;
-  customer?: { id: string; company: string; first_name: string; last_name: string } | null;
+  customer?: { id: string } | null;
   order_number?: string | null; issue_reference?: string | null;
-}
-
-
-export interface MailboxRecord {
-  id: string; location_id: string; customer_id: string; mailbox_number: string;
-  status: 'Active' | 'Blocked' | 'Closing' | 'Closed'; renewal_date: string | null;
-  balance_due: number; primary_id_on_file: boolean; secondary_id_on_file: boolean;
-  form_1583_complete: boolean; msa_complete: boolean; phone_verified: boolean;
-  forwarding_status: 'None' | 'Scheduled' | 'Active'; forwarding_address: string; notes: string;
-  version: number; created_by: string; updated_by: string; created_at: string; updated_at: string;
-  closed_at: string | null; days_overdue: number; compliance_complete: boolean; missing_compliance: string[];
-  store: { id: string; name: string; store_number: string; timezone: string } | null;
-  customer: Pick<Customer,'id'|'company'|'first_name'|'last_name'|'phone'|'email'> | null;
 }
 
 
@@ -63,7 +49,7 @@ export interface ShippingCaseRecord {
   next_action: string; follow_up_date: string | null; notes: string; version: number;
   created_by: string; updated_by: string; created_at: string; updated_at: string; resolved_at: string | null;
   store: { id: string; name: string; store_number: string; timezone: string } | null;
-  customer: Pick<Customer,'id'|'company'|'first_name'|'last_name'|'phone'|'email'> | null;
+  customer: Pick<Customer,'id'> | null;
   issue_reference: string | null; issue_title: string | null;
 }
 

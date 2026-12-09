@@ -103,6 +103,27 @@ Employees and supervisors cannot delete inventory items; this restriction is enf
 by the API as well as the browser. If the item changes before deletion, cancel the
 confirmation and review the refreshed item before trying again.
 
+## Customer IDs and privacy
+
+Customers use automatically assigned UUIDs as their permanent Customer IDs. Names,
+business names, phone numbers, email addresses, addresses, and customer notes are
+no longer collected or displayed. Existing customer IDs and their order/case links
+are preserved. Customer tax-exemption status remains available.
+
+Migration `0016_customer_privacy` **permanently erases existing customer details**,
+customer notes on work orders, customer snapshots in sync/retry records, and the
+retired Mailboxes section's forwarding details and notes. Database constraints
+prevent legacy customer columns from receiving personal details again. Mailboxes
+is removed from the website and its API routes are disabled.
+
+Open saved orders have **Mark as Completed** in the order list and detail view.
+New orders also offer **Save & Mark as Completed**. Completion changes the order
+status without changing payment/deposit amounts and removes it from pending-order
+views. Employees must use the order's store; admins can complete across stores.
+
+See [the deployment notes](docs/releases/2026-12-09-customer-privacy.md) for the
+irreversible migration, offline caches, and copies outside the active database.
+
 ## Customer Issues
 
 The browser app includes **Customer Issues** for manually tracking complaints,
@@ -125,7 +146,7 @@ Resolution notes do not process a refund or alter order totals.
 
 ## Clickable summary views
 
-Summary cards throughout the browser app open the list behind their count: product pricing and categories, work orders, inventory and equipment, checklists, mailboxes, shipping, tasks, customer issues, customer profiles, and reports. **Tiered pricing** lists products with more than one price tier (including inactive products, matching the summary); **Manual price** lists active products requiring a manually entered price. **Categories** lists category counts and links to each category's active products.
+Summary cards throughout the browser app open the list behind their count: product pricing and categories, work orders, inventory and equipment, checklists, shipping, tasks, customer issues, customer profiles, and reports. **Tiered pricing** lists products with more than one price tier (including inactive products, matching the summary); **Manual price** lists active products requiring a manually entered price. **Categories** lists category counts and links to each category's active products.
 
 The selected summary view, store/customer scope, list filters, and page are stored in the URL for bookmarks, refresh, and browser Back. Use **Clear summary filter** to remove the summary condition while keeping the selected store/customer and other filters. Pages provide Previous/Next controls to reach every match. Monetary cards open the records contributing to the amount. Company-wide dashboard and report cards read across stores; existing permissions still govern edits.
 

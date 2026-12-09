@@ -9,7 +9,7 @@ export interface CustomerIssue {
  category:typeof categories[number];priority:typeof priorities[number];status:typeof statuses[number];
  assigned_employee_id:string|null;work_order_id:string|null;next_action:string;follow_up_date:string|null;resolution_summary:string;
  created_at:string;updated_at:string;resolved_at:string|null;created_by:string;updated_by:string;
- customer:Pick<Customer,'id'|'company'|'first_name'|'last_name'|'phone'|'email'>|null;
+ customer:Pick<Customer,'id'>|null;
  store:Pick<Location,'id'|'name'|'store_number'|'timezone'>|null;assignee:Pick<Employee,'id'|'name'|'active'>|null;order_number:string|null
 }
 export interface IssueActivity {id:string;issue_id:string;activity_type:string;channel:string|null;occurred_at:string;recorded_at:string;author_name:string;summary:string;changed_fields:Record<string,{from:unknown;to:unknown}>}

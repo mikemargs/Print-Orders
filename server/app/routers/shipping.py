@@ -56,14 +56,7 @@ def _serialize(db: Session, row: ShippingCase) -> dict:
             else None
         ),
         "customer": (
-            {
-                "id": customer.id,
-                "company": customer.company,
-                "first_name": customer.first_name,
-                "last_name": customer.last_name,
-                "phone": customer.phone,
-                "email": customer.email,
-            }
+            {"id": customer.id}
             if customer
             else None
         ),
@@ -135,9 +128,7 @@ def list_shipping_cases(
                 ShippingCase.tracking_number.ilike(needle),
                 ShippingCase.carrier_reference.ilike(needle),
                 ShippingCase.service_level.ilike(needle),
-                Customer.company.ilike(needle),
-                Customer.first_name.ilike(needle),
-                Customer.last_name.ilike(needle),
+                Customer.id.ilike(needle),
             )
         )
     q = apply_view(db, auth, q, ShippingCase, view)
@@ -200,7 +191,7 @@ def options(auth=Depends(web_auth_context), db: Session = Depends(get_web_db)):
             Customer.company_id == auth.company_id,
             Customer.is_deleted.is_(False),
         )
-        .order_by(Customer.company, Customer.last_name, Customer.first_name)
+        .order_by(Customer.id)
         .limit(500)
     ).all()
     issues = db.scalars(
@@ -214,12 +205,7 @@ def options(auth=Depends(web_auth_context), db: Session = Depends(get_web_db)):
     ).all()
     return {
         "customers": [
-            {
-                "id": row.id,
-                "company": row.company,
-                "first_name": row.first_name,
-                "last_name": row.last_name,
-            }
+            {"id": row.id}
             for row in customers
         ],
         "issues": [

@@ -59,7 +59,7 @@ export const listShippingCases = (filters: ShippingFilters = {}) =>
 export const getShippingSummary = () => apiFetch<ShippingSummary>('/api/shipping-cases/summary')
 
 export const getShippingOptions = () => apiFetch<{
-  customers: { id: string; company: string; first_name: string; last_name: string }[]
+  customers: { id: string }[]
   issues: { id: string; reference: string; title: string; customer_id: string; location_id: string }[]
 }>('/api/shipping-cases/options')
 

@@ -4,10 +4,10 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..database import Customer, CustomerIssue, Mailbox, OperationalTask, ShippingCase, WorkOrder
+from ..database import Customer, CustomerIssue, OperationalTask, ShippingCase, WorkOrder
 from ..schemas.api import CustomerCreate, CustomerUpdate, VersionBody
 from ..services.common import Conflict, Forbidden, Invalid
 from ..services.drilldowns import apply_view
@@ -27,8 +27,8 @@ def list_customers(search: str='', limit: int=Query(50,ge=1,le=200), offset: int
     q=select(Customer).where(Customer.company_id==auth.company_id, Customer.is_deleted.is_(False))
     if search.strip():
         needle=f"%{search.strip()}%"
-        q=q.where(or_(Customer.company.ilike(needle),Customer.first_name.ilike(needle),Customer.last_name.ilike(needle),Customer.phone.ilike(needle),Customer.email.ilike(needle)))
-    rows=db.scalars(q.order_by(Customer.company,Customer.last_name).offset(offset).limit(limit)).all()
+        q=q.where(Customer.id.ilike(needle))
+    rows=db.scalars(q.order_by(Customer.id).offset(offset).limit(limit)).all()
     return {'customers':[serialize_record(x) for x in rows]}
 
 @router.post('', status_code=201)
@@ -48,7 +48,7 @@ def customer_summary(customer_id: str, auth=Depends(web_auth_context), db: Sessi
     for key, model, view in [
         ('active_orders', WorkOrder, 'pending'), ('all_orders', WorkOrder, 'all'),
         ('open_issues', CustomerIssue, 'open'), ('open_tasks', OperationalTask, 'open'),
-        ('active_mailboxes', Mailbox, 'active'), ('open_shipping', ShippingCase, 'open'),
+        ('open_shipping', ShippingCase, 'open'),
     ]:
         query = select(model).where(model.company_id == auth.company_id, model.customer_id == customer_id)
         if model is WorkOrder:

@@ -14,6 +14,11 @@ class PrintOrdersDB extends Dexie {
   constructor() {
     super('PrintOrderManagerWeb')
     this.version(1).stores({ customers: 'id,cached_at', orders: 'id,cached_at', meta: 'key' })
+    this.version(2).stores({ customers: 'id,cached_at', orders: 'id,cached_at', meta: 'key' }).upgrade(async transaction => {
+      await transaction.table('customers').clear()
+      await transaction.table('orders').clear()
+      await transaction.table('meta').delete('last_sync')
+    })
   }
 }
 export const offlineDB = new PrintOrdersDB()
@@ -33,7 +38,7 @@ async function noteSync(now: string) {
 export async function cacheCustomers(items: Customer[]) {
   const now = new Date().toISOString()
   await offlineDB.transaction('rw', offlineDB.customers, offlineDB.meta, async () => {
-    await offlineDB.customers.bulkPut(items.map(value => ({ id: value.id, value, cached_at: now })))
+    await offlineDB.customers.bulkPut(items.map(customer => { const {id, version, is_deleted, tax_exempt, updated_at, updated_by} = customer; return {id, value:{id, version, is_deleted, tax_exempt, updated_at, updated_by}, cached_at: now} }))
     await prune(offlineDB.customers, MAX_CACHED_CUSTOMERS)
     await noteSync(now)
   })
@@ -42,7 +47,7 @@ export async function cacheCustomers(items: Customer[]) {
 export async function cacheOrders(items: WorkOrder[]) {
   const now = new Date().toISOString()
   await offlineDB.transaction('rw', offlineDB.orders, offlineDB.meta, async () => {
-    await offlineDB.orders.bulkPut(items.map(value => ({ id: value.id, value, cached_at: now })))
+    await offlineDB.orders.bulkPut(items.map(value => { const safe = {...value} as WorkOrder & {customer_notes?: unknown}; delete safe.customer_notes; return { id: safe.id, value: safe, cached_at: now } }))
     await prune(offlineDB.orders, MAX_CACHED_ORDERS)
     await noteSync(now)
   })
