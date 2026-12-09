@@ -1,0 +1,52 @@
+import { expect, test } from '@playwright/test'
+
+test('admin inventory deletion confirms the item and permanently removes its history', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Company code').fill('TEST-PRINT')
+  await page.getByLabel('Company password').fill('company-password')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.getByRole('combobox', { name: 'Store', exact: true }).selectOption({ label: 'Sayville #5127' })
+  await page.getByLabel('Employee').selectOption({ label: 'Test Admin' })
+  await page.getByLabel('PIN').fill('246810')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { name: 'Main Dashboard', exact: true })).toBeVisible()
+
+  const session = await (await page.request.get('/api/web/session')).json()
+  const name = `Delete test paper ${Date.now()}`
+  const created = await page.request.post('/api/inventory', {
+    headers: { 'X-CSRF-Token': session.csrf_token },
+    data: { name, location_id: session.location.id, quantity: 10, unit: 'ream' },
+  })
+  expect(created.status()).toBe(201)
+  const item = await created.json()
+  await page.goto('/assets?tab=inventory')
+  const deleteButton = page.getByRole('button', { name: `Delete ${name}`, exact: true })
+  await deleteButton.click()
+  const dialog = page.getByRole('dialog', { name: 'Permanently delete inventory item?' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).not.toBeVisible()
+  await expect(deleteButton).toBeFocused()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await deleteButton.click()
+  await expect(dialog).toBeVisible()
+  const bounds = await dialog.boundingBox()
+  expect(bounds!.x).toBeGreaterThanOrEqual(0)
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390)
+  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(844)
+  const confirm = dialog.getByRole('button', { name: 'Permanently delete', exact: true })
+  await expect(confirm).toBeDisabled()
+  await dialog.getByLabel('Type the item name to confirm').fill(name)
+  await expect(confirm).toBeEnabled()
+  const deleted = page.waitForResponse(response => response.request().method() === 'DELETE' && response.url().includes(`/api/inventory/${item.id}?version=1`))
+  await confirm.click()
+  expect((await deleted).status()).toBe(204)
+  await expect(dialog).not.toBeVisible()
+  await expect(deleteButton).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Inventory Items' })).toBeVisible()
+  await expect(deleteButton).toHaveCount(0)
+  expect((await page.request.get(`/api/inventory/${item.id}/history`)).status()).toBe(404)
+})

@@ -1,8 +1,8 @@
 from decimal import Decimal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, or_, select, update
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from ..database import (
@@ -309,6 +309,43 @@ def update_inventory_item(
     db.commit()
     db.refresh(row)
     return _serialize(db, row)
+
+
+@router.delete("/{item_id}", status_code=204, response_class=Response)
+def delete_inventory_item(
+    item_id: str,
+    version: int = Query(..., ge=1),
+    auth=Depends(web_mutation_context),
+    db: Session = Depends(get_web_db),
+):
+    if auth.role != "admin":
+        raise HTTPException(403, "Admin permission is required to permanently delete inventory items")
+    # Serialize deletion with stock adjustments and edits so history and the
+    # parent disappear together, without deleting a newer version by accident.
+    row = db.scalar(
+        select(InventoryItem).where(
+            InventoryItem.id == item_id,
+            InventoryItem.company_id == auth.company_id,
+        ).with_for_update()
+    )
+    if not row:
+        raise HTTPException(404, "Inventory item not found")
+    if row.version != version:
+        raise HTTPException(409, "This inventory item changed on another device. Reload before deleting.")
+    db.execute(delete(InventoryAdjustment).where(
+        InventoryAdjustment.item_id == item_id,
+        InventoryAdjustment.company_id == auth.company_id,
+    ))
+    result = db.execute(delete(InventoryItem).where(
+        InventoryItem.id == item_id,
+        InventoryItem.company_id == auth.company_id,
+        InventoryItem.version == version,
+    ))
+    if result.rowcount != 1:
+        db.rollback()
+        raise HTTPException(409, "This inventory item changed on another device. Reload before deleting.")
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.post("/{item_id}/adjust")

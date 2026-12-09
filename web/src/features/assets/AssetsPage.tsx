@@ -3,9 +3,11 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { listCatalog } from '../../api/catalog'
+import { ApiError } from '../../api/http'
 import {
   adjustInventoryItem,
   createInventoryItem,
+  deleteInventoryItem,
   getInventoryHistory,
   getInventorySummary,
   listInventory,
@@ -32,6 +34,7 @@ import type {
 import { useSession } from '../../auth/SessionContext'
 import { useOnline } from '../../offline/OnlineState'
 import { CatalogProductPicker } from '../catalog/CatalogProductPicker'
+import { InventoryDeleteDialog } from './InventoryDeleteDialog'
 
 const inventoryReasons = ['Received','Used','Count Correction','Waste','Other'] as const
 const today = () => new Date().toISOString().slice(0, 10)
@@ -60,6 +63,7 @@ export function AssetsPage() {
   const qc = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
   const tab=searchParams.get('tab')==='equipment'?'equipment':'inventory'
+  const isAdmin = session?.employee.role === 'admin'
   const canManage = session?.employee.role === 'supervisor' || session?.employee.role === 'admin'
   const allowedStores = session?.employee.role === 'admin'
     ? session.locations
@@ -81,6 +85,7 @@ export function AssetsPage() {
     useState<(typeof inventoryReasons)[number]>('Received')
   const [adjustNotes, setAdjustNotes] = useState('')
   const [invHistoryId, setInvHistoryId] = useState('')
+  const [deletingInv, setDeletingInv] = useState<InventoryItemRecord | null>(null)
 
   const [eqSearch,setEqSearch]=useUrlValue('eq_search','')
   const [eqLocation,setEqLocation]=useUrlValue('eq_location','')
@@ -146,11 +151,11 @@ export function AssetsPage() {
     enabled: online && Boolean(eqHistoryId),
   })
 
-  async function refreshInventory() {
+  async function refreshInventory(deletedItemId?: string) {
     await Promise.all([
       qc.invalidateQueries({ queryKey: ['inventory'] }),
       qc.invalidateQueries({ queryKey: ['inventory-summary'] }),
-      qc.invalidateQueries({ queryKey: ['inventory-history'] }),
+      qc.invalidateQueries({ queryKey: ['inventory-history'], predicate: query => query.queryKey[1] !== deletedItemId }),
       qc.invalidateQueries({ queryKey: ['dashboard-attention-inventory'] }),
       qc.invalidateQueries({ queryKey: ['assets-summary'] }),
     ])
@@ -186,6 +191,28 @@ export function AssetsPage() {
     onSuccess: async () => {
       setAdjusting(null); setAdjustQty(0); setAdjustNotes('')
       await refreshInventory()
+    },
+  })
+
+  const deleteInventory = useMutation({
+    mutationFn: (item: InventoryItemRecord) => deleteInventoryItem(item),
+    retry: false,
+    onSuccess: async (_result, item) => {
+      setDeletingInv(null)
+      if (editingInv?.id === item.id) {
+        setEditingInv(null); setInvFormOpen(false)
+        setInvForm(emptyInventory(session?.location.id || ''))
+      }
+      if (adjusting?.id === item.id) {
+        setAdjusting(null); setAdjustQty(0); setAdjustNotes('')
+      }
+      if (invHistoryId === item.id) setInvHistoryId('')
+      await qc.cancelQueries({ queryKey: ['inventory-history', item.id], exact: true })
+      qc.removeQueries({ queryKey: ['inventory-history', item.id], exact: true })
+      await refreshInventory(item.id)
+    },
+    onError: async error => {
+      if (error instanceof ApiError && [404, 409].includes(error.status)) await refreshInventory()
     },
   })
 
@@ -284,6 +311,11 @@ export function AssetsPage() {
     </div>
 
     {!online && <div className='offline-banner'>Inventory & Equipment requires an online connection.</div>}
+
+    {isAdmin && deletingInv && <InventoryDeleteDialog key={deletingInv.id} item={deletingInv}
+      online={online} pending={deleteInventory.isPending} error={deleteInventory.error}
+      onCancel={() => { setDeletingInv(null); deleteInventory.reset() }}
+      onDelete={() => { if (online && isAdmin && !deleteInventory.isPending) deleteInventory.mutate(deletingInv) }} />}
 
     <div className='hub-tabs' role='tablist'>
       <button className={'secondary ' + (tab === 'inventory' ? 'active' : '')} onClick={() => chooseTab('inventory')}>Inventory</button>
@@ -417,6 +449,9 @@ export function AssetsPage() {
                       }}>Adjust</button>}
                       <button className='small-button secondary' onClick={() => setInvHistoryId(row.id)}>History</button>
                       {online && canManage && canWrite && <button className='small-button secondary' onClick={() => startInventoryEdit(row)}>Edit</button>}
+                      {online && isAdmin && <button className='small-button danger-link' aria-label={`Delete ${row.name}`} onClick={() => {
+                        deleteInventory.reset(); setDeletingInv(row)
+                      }}>Delete</button>}
                     </div></td>
                   </tr>
                 })}</tbody>
