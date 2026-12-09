@@ -144,6 +144,8 @@ class NotificationTests(unittest.TestCase):
         self.assertEqual(task.kwargs["path"], "/orders/order")
         self.assertIn("WO-5127-TEST", task.kwargs["subject"])
         self.assertTrue(any(line == "Created by: Alex" for line in task.kwargs["lines"]))
+        self.assertIn("cust", "\n".join(task.kwargs["lines"]))
+        self.assertNotIn("Pat", "\n".join(task.kwargs["lines"]))
 
     def test_customer_issue_queue_targets_the_issue_page_for_its_store(self):
         company_id = "co"

@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-Protect customer, employee, store, order, complaint, mailbox and shipping records, uploaded files, credentials, local caches and backups from unauthorized access, alteration and loss. Access is limited to authorized staff and necessary service providers under controlled accounts. No policy or software can guarantee absolute security.
+Protect customer, employee, store, order, complaint and shipping records, uploaded files, credentials, local caches and backups from unauthorized access, alteration and loss. Access is limited to authorized staff and necessary service providers under controlled accounts. No policy or software can guarantee absolute security.
 
 This policy defines required controls; its presence does not prove that production settings meet them. See [Security and Backups](SECURITY_AND_BACKUPS.md) for the implementation and recovery guidance.
 
@@ -20,6 +20,12 @@ https://github.com/mikemargs/Print-Orders/security/advisories
 If the private reporting option is unavailable, contact the repository owner through an existing trusted private business channel. If no private channel is known, open an issue containing only a request for a private security contact. Do not include the vulnerability itself. Administrators must enable private reporting where available or establish a monitored private reporting channel; this file does not enable that setting.
 
 Include affected version, impact, reproduction using fictional data, and redacted evidence. Test only systems you own or have explicit permission to test; do not access other customers' records, extract data, disrupt service or run unsolicited production scans. Response times depend on maintainer availability; no response-time guarantee is made.
+
+The customer directory is ID-only: names, contact details, addresses and customer
+notes are not accepted by the current API. Migration `0016_customer_privacy` erases
+those fields and legacy sync snapshots. Operational free text, uploaded artwork,
+older exports, delivered emails, desktop caches and backups can still contain
+personal information and require separate retention controls.
 
 ## Required customer-data controls
 

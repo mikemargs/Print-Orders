@@ -13,17 +13,14 @@ async function signIn(page: Page) {
 
 test('online workflow remains readable after an offline reload', async ({ page, context }) => {
   const suffix = `${Date.now()}-${test.info().retry}`
-  const customerName = `Playwright Customer ${suffix}`
   const orderDescription = `Offline acceptance order ${suffix}`
   await signIn(page)
 
   await page.getByRole('link', { name: 'Customers' }).click()
   await page.getByRole('link', { name: 'New customer' }).click()
-  await page.getByLabel('Company').fill(customerName)
-  await page.getByLabel('First name').fill('Pat')
-  await page.getByLabel('Last name').fill('Tester')
-  await page.getByRole('button', { name: 'Save customer' }).click()
+  await page.getByRole('button', { name: 'Create customer' }).click()
   await expect(page).toHaveURL(/\/customers\/[0-9a-f-]{36}$/)
+  const customerName = `Customer ${new URL(page.url()).pathname.split('/').pop()}`
 
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
   const originalTax = await page.getByLabel('Default tax rate (%)').inputValue()

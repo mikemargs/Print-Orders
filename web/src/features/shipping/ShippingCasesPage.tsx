@@ -1,3 +1,4 @@
+import { customerLabel } from '../customers/customerLabel'
 import { SummaryCard, ViewNotice, PageNavigation, useUrlValue, useUrlFlag, useListView } from '../../components/SummaryCard'
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -145,7 +146,7 @@ export function ShippingCasesPage(){
       <div className="span-2 section-heading"><h2>{editing?'Edit Shipping Case':'New Shipping Case'}</h2>{editing&&<span>Version {editing.version}</span>}</div>
       <label>Store<select required value={form.location_id} onChange={e=>setForm(old=>({...old,location_id:e.target.value,customer_issue_id:null}))}>{allowedStores?.map(store=><option key={store!.id} value={store!.id}>{store!.name} #{store!.store_number}</option>)}</select></label>
       <label>Case type<select value={form.case_type} onChange={e=>setForm(old=>({...old,case_type:e.target.value}))}>{shippingCaseTypes.map(value=><option key={value}>{value}</option>)}</select></label>
-      <label className="span-2">Customer<select required value={form.customer_id} onChange={e=>setForm(old=>({...old,customer_id:e.target.value,customer_issue_id:null}))}><option value="">Choose customer…</option>{options.data?.customers.map(customer=><option key={customer.id} value={customer.id}>{customer.company||`${customer.first_name} ${customer.last_name}`.trim()||'Unnamed customer'}</option>)}</select></label>
+      <label className="span-2">Customer<select required value={form.customer_id} onChange={e=>setForm(old=>({...old,customer_id:e.target.value,customer_issue_id:null}))}><option value="">Choose customer…</option>{options.data?.customers.map(customer=><option key={customer.id} value={customer.id}>{customerLabel(customer)}</option>)}</select></label>
       <label>Tracking number<input required maxLength={120} value={form.tracking_number} onChange={e=>setForm(old=>({...old,tracking_number:e.target.value}))}/></label>
       <label>Service level<input maxLength={120} placeholder="Next Day Air, Ground…" value={form.service_level} onChange={e=>setForm(old=>({...old,service_level:e.target.value}))}/></label>
       <label>Carrier<input required maxLength={60} value={form.carrier} onChange={e=>setForm(old=>({...old,carrier:e.target.value}))}/></label>
@@ -182,7 +183,7 @@ export function ShippingCasesPage(){
           const canEdit=session?.employee.role==='admin'||row.location_id===session?.location.id
           const overdue=row.follow_up_date&&row.follow_up_date<new Date().toISOString().slice(0,10)&&!['Denied','Refunded','Resolved'].includes(row.status)
           return <tr key={row.id} className={overdue?'overdue-row':undefined}>
-            <td><strong>{row.tracking_number}</strong>{row.customer&&<small className="issue-meta"><Link to={`/customers/${row.customer.id}`}>{row.customer.company||`${row.customer.first_name} ${row.customer.last_name}`.trim()||'Customer'}</Link></small>}<small className="issue-meta">{row.carrier} {row.service_level}</small></td>
+            <td><strong>{row.tracking_number}</strong>{row.customer&&<small className="issue-meta"><Link to={`/customers/${row.customer.id}`}>{customerLabel(row.customer)}</Link></small>}<small className="issue-meta">{row.carrier} {row.service_level}</small></td>
             <td>{row.store?`${row.store.name} #${row.store.store_number}`:'—'}</td>
             <td>{row.case_type}</td><td>{row.status}</td>
             <td>{row.follow_up_date||'No date'}{overdue&&<small className="issue-meta">Overdue</small>}</td>

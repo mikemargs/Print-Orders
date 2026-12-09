@@ -25,7 +25,6 @@ const baseOrder = {
   po_number: '',
   artwork_path: '',
   production_notes: '',
-  customer_notes: '',
   tax_rate: 0,
   deposit: 0,
   discount: 0,

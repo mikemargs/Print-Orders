@@ -31,22 +31,22 @@ class ServiceTests(unittest.TestCase):
     def test_customer_mutation_emits_exactly_one_event_and_conflicts_stale_version(self):
         cid=str(uuid.uuid4())
         with self.Session() as db:
-            customer=create_or_update_customer(db,self.auth,cid,0,{'company':'One'}); db.commit()
+            customer=create_or_update_customer(db,self.auth,cid,0,{}); db.commit()
             self.assertEqual(customer.version,1)
             self.assertEqual(db.scalar(select(func.count()).select_from(SyncEvent)),1)
-            with self.assertRaises(Conflict): create_or_update_customer(db,self.auth,cid,0,{'company':'Stale'})
+            with self.assertRaises(Conflict): create_or_update_customer(db,self.auth,cid,0,{})
 
     def test_order_service_calculates_total_and_enforces_store(self):
         cid=str(uuid.uuid4()); oid=str(uuid.uuid4())
         with self.Session() as db:
-            create_or_update_customer(db,self.auth,cid,0,{'company':'C'})
+            create_or_update_customer(db,self.auth,cid,0,{})
             order=create_or_update_order(db,self.auth,oid,0,{'customer_id':cid,'location_id':self.location,'status':'New','priority':'Normal','received_date':'2026-10-03','tax_rate':8.625,'items':[{'item_name':'P','quantity':1,'unit_price':100}]})
             self.assertEqual(float(order.total),108.63)
 
     def test_order_service_calculates_percent_discount_before_tax(self):
         cid = str(uuid.uuid4()); oid = str(uuid.uuid4())
         with self.Session() as db:
-            create_or_update_customer(db, self.auth, cid, 0, {'company': 'C'})
+            create_or_update_customer(db, self.auth, cid, 0, {})
             order = create_or_update_order(
                 db,
                 self.auth,
@@ -73,7 +73,7 @@ class ServiceTests(unittest.TestCase):
     def test_order_service_rejects_percent_discount_over_100(self):
         cid = str(uuid.uuid4())
         with self.Session() as db:
-            create_or_update_customer(db, self.auth, cid, 0, {'company': 'C'})
+            create_or_update_customer(db, self.auth, cid, 0, {})
             with self.assertRaises(Invalid):
                 create_or_update_order(
                     db,
@@ -93,7 +93,7 @@ class ServiceTests(unittest.TestCase):
     def test_order_service_rejects_non_numeric_money_fields(self):
         cid = str(uuid.uuid4())
         with self.Session() as db:
-            create_or_update_customer(db, self.auth, cid, 0, {'company': 'C'})
+            create_or_update_customer(db, self.auth, cid, 0, {})
             for field in ('tax_rate', 'deposit', 'discount', 'discount_percent'):
                 with self.subTest(field=field), self.assertRaises(Invalid):
                     create_or_update_order(
@@ -115,7 +115,7 @@ class ServiceTests(unittest.TestCase):
     def test_services_reject_values_beyond_postgresql_numeric_precision(self):
         with self.Session() as db:
             cid = str(uuid.uuid4())
-            create_or_update_customer(db, self.auth, cid, 0, {"company": "C"})
+            create_or_update_customer(db, self.auth, cid, 0, {})
             with self.assertRaises(Invalid):
                 create_or_update_order(
                     db,
@@ -155,7 +155,7 @@ class ServiceTests(unittest.TestCase):
     def test_services_reject_non_finite_and_extreme_numeric_payloads(self):
         with self.Session() as db:
             cid = str(uuid.uuid4())
-            create_or_update_customer(db, self.auth, cid, 0, {"company": "C"})
+            create_or_update_customer(db, self.auth, cid, 0, {})
             base = {
                 "customer_id": cid,
                 "location_id": self.location,
@@ -183,7 +183,7 @@ class ServiceTests(unittest.TestCase):
                 create_or_update_customer(db, self.auth, str(uuid.uuid4()), 0, {'company': 'X' * 181})
 
             cid = str(uuid.uuid4())
-            create_or_update_customer(db, self.auth, cid, 0, {'company': 'C'})
+            create_or_update_customer(db, self.auth, cid, 0, {})
             base = {
                 'customer_id': cid,
                 'location_id': self.location,
@@ -201,7 +201,7 @@ class ServiceTests(unittest.TestCase):
     def test_employee_cannot_delete_customer(self):
         cid=str(uuid.uuid4())
         with self.Session() as db:
-            create_or_update_customer(db,self.auth,cid,0,{'company':'C'}); db.flush()
+            create_or_update_customer(db,self.auth,cid,0,{}); db.flush()
             employee_auth=AuthContext(self.company,self.employee,'employee',self.location,1)
             with self.assertRaises(Forbidden): delete_customer(db,employee_auth,cid,1)
 

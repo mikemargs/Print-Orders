@@ -24,14 +24,13 @@ async function switchStore(page:Page,label:string){
 }
 
 test('customer issues support manual logs, follow-up, resolve and reopen across stores',async({page,context})=>{
- const unique=Date.now().toString();const customerName=`Case customer ${unique}`;const title=`Wrong package ${unique}`
+ const unique=Date.now().toString();const title=`Wrong package ${unique}`
  await signIn(page)
  await page.getByRole('link',{name:'Customers',exact:true}).click()
  await page.getByRole('link',{name:'New customer',exact:true}).click()
- await page.getByLabel('Company',{exact:true}).fill(customerName)
- await page.getByLabel('Phone',{exact:true}).fill('555-0100')
- await page.getByRole('button',{name:'Save customer',exact:true}).click()
+ await page.getByRole('button',{name:'Create customer',exact:true}).click()
  await expect(page).toHaveURL(/\/customers\/[0-9a-f-]{36}$/)
+ const customerName=`Customer ${new URL(page.url()).pathname.split('/').pop()}`
  await page.getByRole('link',{name:'Customer Issues',exact:true}).click()
  await page.getByRole('link',{name:'New case',exact:true}).click()
  await page.getByRole('combobox',{name:'Customer',exact:true}).selectOption({label:customerName})

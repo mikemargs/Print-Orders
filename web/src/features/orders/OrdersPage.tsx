@@ -1,3 +1,4 @@
+import { CompleteOrderButton } from './CompleteOrderButton'
 import { ViewNotice, PageNavigation, useUrlValue, useListView } from '../../components/SummaryCard'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -90,7 +91,7 @@ export function OrdersPage() {
     </div>
     <div className="panel table-wrap">
       <table>
-        <thead><tr><th>Order</th><th>Status</th><th>Priority</th><th>Due</th><th>Description</th><th>Artwork</th><th>Total</th><th>Payment</th><th>Balance</th></tr></thead>
+        <thead><tr><th>Order</th><th>Status</th><th>Priority</th><th>Due</th><th>Description</th><th>Artwork</th><th>Total</th><th>Payment</th><th>Balance</th><th>Actions</th></tr></thead>
         <tbody>{query.data?.orders.map(order => <tr key={order.id}>
           <td><Link to={`/orders/${order.id}`}>{order.order_number}</Link></td>
           <td>{order.status}</td>
@@ -106,7 +107,7 @@ export function OrdersPage() {
           </td>
           <td>${order.total.toFixed(2)}</td>
           <td>{paymentStatus(order)}</td>
-          <td>${order.balance.toFixed(2)}</td>
+          <td>${order.balance.toFixed(2)}</td><td><CompleteOrderButton order={order}/></td>
         </tr>)}</tbody>
       </table>
       {!query.isLoading && !query.data?.orders.length && <p className="empty-state">No work orders found.</p>}

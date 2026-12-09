@@ -4,7 +4,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apiFetch } from '../../api/http'
 import { listIssues } from '../../api/issues'
-import { listMailboxes } from '../../api/mailboxes'
 import { listTasks } from '../../api/tasks'
 import { listShippingCases } from '../../api/shipping'
 import { useSession } from '../../auth/SessionContext'
@@ -14,7 +13,6 @@ import { CustomerProfile } from './CustomerProfile'
 
 vi.mock('../../api/http', () => ({ apiFetch: vi.fn() }))
 vi.mock('../../api/issues', () => ({ listIssues: vi.fn() }))
-vi.mock('../../api/mailboxes', () => ({ listMailboxes: vi.fn() }))
 vi.mock('../../api/tasks', () => ({ listTasks: vi.fn() }))
 vi.mock('../../api/shipping', () => ({ listShippingCases: vi.fn() }))
 vi.mock('../../auth/SessionContext', () => ({ useSession: vi.fn() }))
@@ -48,7 +46,7 @@ describe('CustomerProfile', () => {
     vi.mocked(cacheCustomers).mockResolvedValue(undefined)
     vi.mocked(cacheOrders).mockResolvedValue(undefined)
     vi.mocked(apiFetch).mockImplementation(async (url: string) => {
-      if (url === '/api/customers/c1/summary') return {active_orders:251,all_orders:300,open_issues:1,open_tasks:1,active_mailboxes:1,open_shipping:1}
+      if (url === '/api/customers/c1/summary') return {active_orders:251,all_orders:300,open_issues:1,open_tasks:1,open_shipping:1}
       if (url === '/api/customers/c1') return {
         id: 'c1', version: 1, is_deleted: false, company: 'Acme Landscaping', first_name: 'Sam', last_name: 'Lee',
         phone: '631-555-0100', email: 'sam@example.com', address1: '1 Main St', address2: '', city: 'Sayville',
@@ -58,7 +56,7 @@ describe('CustomerProfile', () => {
       if (url.startsWith('/api/orders?customer_id=c1')) return { orders: [{
         id: 'o1', version: 1, customer_id: 'c1', location_id: 's1', order_number: 'WO-1', status: 'In Production',
         priority: 'Rush', received_date: '2026-10-01', due_date: '2026-10-08', assigned_to: '', delivery_method: 'Pickup',
-        po_number: '', description: 'Yard signs', artwork_path: '', production_notes: '', customer_notes: '', tax_rate: 8.625,
+        po_number: '', description: 'Yard signs', artwork_path: '', production_notes: '', tax_rate: 8.625,
         deposit: 0, discount: 0, discount_mode: 'amount', discount_percent: 0, subtotal: 100, total: 108.63,
         balance: 108.63, items: [], updated_at: '2026-10-07T12:00:00Z', updated_by: 'e1', is_deleted: false,
       }] }
@@ -81,18 +79,6 @@ describe('CustomerProfile', () => {
       store: { id: 's1', name: 'Sayville', store_number: '5127', timezone: 'America/New_York' },
       assignee: { id: 'e1', name: 'Alex' }, customer: null, order_number: 'WO-1', issue_reference: null,
     }] })
-    vi.mocked(listMailboxes).mockResolvedValue({ total: 1, mailboxes: [{
-      id: 'm1', location_id: 's1', customer_id: 'c1', mailbox_number: '201', status: 'Active',
-      renewal_date: '2026-11-01', balance_due: 0, primary_id_on_file: true, secondary_id_on_file: true,
-      form_1583_complete: true, msa_complete: true, phone_verified: true, forwarding_status: 'None',
-      forwarding_address: '', notes: '', version: 1, created_by: 'e1', updated_by: 'e1',
-      created_at: '2026-10-07T12:00:00Z', updated_at: '2026-10-07T12:00:00Z', closed_at: null,
-      days_overdue: 0, compliance_complete: true, missing_compliance: [],
-      store: { id: 's1', name: 'Sayville', store_number: '5127', timezone: 'America/New_York' },
-      customer: { id: 'c1', company: 'Acme Landscaping', first_name: 'Sam', last_name: 'Lee', phone: '631-555-0100', email: 'sam@example.com' },
-    }] })
-
-
     vi.mocked(listShippingCases).mockResolvedValue({ total: 1, cases: [{
       id: 's1', location_id: 's1', customer_id: 'c1', customer_issue_id: 'i1',
       tracking_number: '1ZTEST123', carrier: 'UPS', service_level: 'Next Day Air',
@@ -102,7 +88,7 @@ describe('CustomerProfile', () => {
       version: 1, created_by: 'e1', updated_by: 'e1', created_at: '2026-10-07T12:00:00Z',
       updated_at: '2026-10-07T12:00:00Z', resolved_at: null,
       store: { id: 's1', name: 'Sayville', store_number: '5127', timezone: 'America/New_York' },
-      customer: { id: 'c1', company: 'Acme Landscaping', first_name: 'Sam', last_name: 'Lee', phone: '631-555-0100', email: 'sam@example.com' },
+      customer: { id: 'c1' },
       issue_reference: 'CI-1', issue_title: 'Delivery concern',
     }] })
 
@@ -115,19 +101,21 @@ describe('CustomerProfile', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByRole('heading', { name: 'Acme Landscaping' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Customer c1' })).toBeInTheDocument()
+    expect(screen.queryByText('Acme Landscaping')).not.toBeInTheDocument()
+    expect(screen.queryByText('sam@example.com')).not.toBeInTheDocument()
+    expect(screen.queryByText('Prefers email')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link',{name:'New Mailbox'})).not.toBeInTheDocument()
     expect(await screen.findByRole('link', {name:'Active print orders 251'})).toHaveAttribute('href','/orders?view=pending&customer_id=c1')
     expect(screen.getByRole('link', {name:'Print orders on file 300'})).toHaveAttribute('href','/orders?view=all&customer_id=c1')
     expect(screen.getByText('Yard signs')).toBeInTheDocument()
     expect(screen.getByText('Delivery concern')).toBeInTheDocument()
     expect(screen.getByText('Confirm artwork')).toBeInTheDocument()
-    expect(screen.getByText('#201')).toBeInTheDocument()
     expect(screen.getByText('1ZTEST123')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Edit Customer' })).toHaveAttribute('href', '/customers/c1/edit')
     expect(screen.getByRole('link', { name: 'New Work Order' })).toHaveAttribute('href', '/orders/new?customer_id=c1')
     expect(screen.getByRole('link', { name: 'New Customer Issue' })).toHaveAttribute('href', '/issues/new?customer_id=c1')
     expect(screen.getByRole('link', { name: 'New Task' })).toHaveAttribute('href', '/tasks?customer_id=c1&new=1')
-    expect(screen.getByRole('link', { name: 'New Mailbox' })).toHaveAttribute('href', '/mailboxes?customer_id=c1&new=1')
     expect(screen.getByRole('link', { name: 'New Shipping Case' })).toHaveAttribute('href', '/shipping?customer_id=c1&new=1')
   })
 })

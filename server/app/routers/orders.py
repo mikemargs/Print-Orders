@@ -35,7 +35,7 @@ def list_orders(view: str='', search: str='', location_id: str='', status: str='
     if due_end: q=q.where(WorkOrder.due_date<=due_end.isoformat())
     if search.strip():
         needle=f"%{search.strip()}%"
-        q=q.join(Customer,Customer.id==WorkOrder.customer_id).where(or_(WorkOrder.order_number.ilike(needle),WorkOrder.description.ilike(needle),Customer.company.ilike(needle),Customer.first_name.ilike(needle),Customer.last_name.ilike(needle)))
+        q=q.join(Customer,Customer.id==WorkOrder.customer_id).where(or_(WorkOrder.order_number.ilike(needle),WorkOrder.description.ilike(needle),Customer.id.ilike(needle)))
     q=apply_view(db,auth,q,WorkOrder,view)
     total=db.scalar(select(func.count()).select_from(q.subquery()))
     rows=db.scalars(q.order_by(WorkOrder.due_date,WorkOrder.updated_at.desc()).offset(offset).limit(limit)).all()

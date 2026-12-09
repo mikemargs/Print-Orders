@@ -70,7 +70,6 @@ describe('WorkTicket print sheet', () => {
           description: 'Poster order',
           artwork_path: '',
           production_notes: '',
-          customer_notes: '',
           tax_rate: 8.625,
           deposit: 10,
           paid_in_full: true,

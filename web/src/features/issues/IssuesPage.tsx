@@ -1,3 +1,4 @@
+import { customerLabel } from '../customers/customerLabel'
 import { ViewNotice, PageNavigation, useListView } from '../../components/SummaryCard'
 import { Link, useSearchParams } from 'react-router-dom'
 import { categories, issueOptions, listIssues, priorities, statuses, type IssueFilters } from '../../api/issues'
@@ -32,7 +33,7 @@ export function IssuesPage(){
    {query.isLoading?<p>Loading customer issues…</p>:query.error?<p className="error" role="alert">{query.error.message} <button onClick={()=>void query.refetch()}>Retry cases</button></p>:query.data?<>
     <div className="section-heading"><h2>Cases</h2><span>{query.data.total} matching cases</span></div>
     {query.data.issues.length?<div className="table-wrap"><table><thead><tr><th>Case / Customer</th><th>Store</th><th>Status</th><th>Priority</th><th>Assigned</th><th>Follow-up / Next action</th></tr></thead><tbody>{query.data.issues.map(i=><tr key={i.id} className={overdue(i)?'overdue-row':undefined}>
-     <td><Link to={`/issues/${i.id}`}>{i.title}</Link><small className="issue-meta">{i.reference}</small><span>{i.customer?.company||`${i.customer?.first_name||''} ${i.customer?.last_name||''}`}</span></td>
+     <td><Link to={`/issues/${i.id}`}>{i.title}</Link><small className="issue-meta">{i.reference}</small><span>{customerLabel(i.customer)}</span></td>
      <td>{i.store?.name} #{i.store?.store_number}</td><td>{i.status}</td><td><span className={`issue-priority ${i.priority.toLowerCase()}`}>{i.priority}</span></td><td>{i.assignee?.name||'Unassigned'}</td>
      <td>{i.follow_up_date||'No date'}{overdue(i)&&<strong className="issue-meta">Overdue</strong>}<small className="issue-meta">{i.next_action||'No next action'}</small></td>
     </tr>)}</tbody></table></div>:<p className="empty-state">No customer issues match these filters.</p>}

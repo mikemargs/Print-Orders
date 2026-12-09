@@ -2,7 +2,6 @@ import { SummaryCard } from '../../components/SummaryCard'
 import { AssetsSummary } from '../assets/AssetsSummary'
 import { OperationsSummary } from '../operations/OperationsSummary'
 import { ShippingSummary } from '../shipping/ShippingSummary'
-import { MailboxSummary } from '../mailboxes/MailboxSummary'
 import { AttentionQueue } from './AttentionQueue'
 import { TaskSummary } from '../tasks/TaskSummary'
 import { IssueSummary } from '../issues/IssueSummary'
@@ -79,7 +78,6 @@ export function DashboardPage() {
     <AttentionQueue orders={pending}/>
     <OperationsSummary/>
     <AssetsSummary/>
-    <MailboxSummary/>
     <ShippingSummary/>
     <TaskSummary/>
     <IssueSummary compact/>

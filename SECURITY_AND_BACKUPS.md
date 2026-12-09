@@ -59,4 +59,4 @@ Database backups contain artwork **metadata**, not the Storage object bytes. Sup
 
 ## Customer information
 
-Use the system for ordinary customer/contact and print-production information. Do not place payment-card numbers, passwords, medical records, government-ID images, or other regulated sensitive data in notes or artwork unless the organization has separately established the required compliance controls.
+The customer directory uses automatically assigned IDs rather than names or contact details. Migration `0016_customer_privacy` erases the old customer fields and customer notes on work orders. Use the remaining free-text fields for production and case information without personal identifiers. Do not place payment-card numbers, passwords, medical records, government-ID images, or other regulated sensitive data in notes or artwork unless the organization has separately established the required compliance controls.

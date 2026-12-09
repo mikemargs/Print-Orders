@@ -77,7 +77,7 @@ class IssueServiceTests(unittest.TestCase):
             row = self.issue(db, assigned_employee_id="e", work_order_id="w")
             db.commit()
             data = serialize_issue(db, row)
-            self.assertEqual(data["customer"]["first_name"], "Test")
+            self.assertEqual(data["customer"], {"id": "c"})
             self.assertEqual(data["store"]["name"], "Sayville")
             self.assertEqual(row.status, "Open")
             self.assertEqual(row.created_by, "e")

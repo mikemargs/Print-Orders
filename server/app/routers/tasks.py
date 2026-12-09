@@ -48,7 +48,7 @@ def _serialize(db: Session, row: OperationalTask) -> dict:
         "store": {"id": store.id, "name": store.name, "store_number": store.store_number, "timezone": store.timezone} if store else None,
         "assignee": {"id": employee.id, "name": employee.name} if employee else None,
         "customer": (
-            {"id": customer.id, "company": customer.company, "first_name": customer.first_name, "last_name": customer.last_name}
+            {"id": customer.id}
             if customer else None
         ),
         "order_number": order.order_number if order else None,
@@ -164,11 +164,11 @@ def options(auth=Depends(web_auth_context), db: Session = Depends(get_web_db)):
         select(Employee).where(Employee.company_id == auth.company_id, Employee.active.is_(True)).order_by(Employee.name)
     ).all()
     customers = db.scalars(
-        select(Customer).where(Customer.company_id == auth.company_id, Customer.is_deleted.is_(False)).order_by(Customer.company, Customer.last_name).limit(500)
+        select(Customer).where(Customer.company_id == auth.company_id, Customer.is_deleted.is_(False)).order_by(Customer.id).limit(500)
     ).all()
     return {
         "employees": [{"id": x.id, "name": x.name, "location_ids": x.location_ids, "role": x.role} for x in employees],
-        "customers": [{"id": x.id, "company": x.company, "first_name": x.first_name, "last_name": x.last_name} for x in customers],
+        "customers": [{"id": x.id} for x in customers],
     }
 
 

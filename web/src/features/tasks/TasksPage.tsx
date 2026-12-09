@@ -1,3 +1,4 @@
+import { customerLabel } from '../customers/customerLabel'
 import { ViewNotice, PageNavigation, useUrlValue, useUrlFlag, useListView } from '../../components/SummaryCard'
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -121,7 +122,7 @@ export function TasksPage(){
       <label>Assign to<select value={form.assigned_employee_id} onChange={e=>setForm(old=>({...old,assigned_employee_id:e.target.value}))}><option value="">Unassigned</option>{eligibleEmployees.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
       <label className="span-2">Task title<input required maxLength={220} value={form.title} onChange={e=>setForm(old=>({...old,title:e.target.value}))}/></label>
       <label className="span-2">Description<textarea rows={3} value={form.description} onChange={e=>setForm(old=>({...old,description:e.target.value}))}/></label>
-      <label>Customer (optional)<select value={form.customer_id} onChange={e=>setForm(old=>({...old,customer_id:e.target.value}))}><option value="">None</option>{options.data?.customers.map(c=><option key={c.id} value={c.id}>{c.company||`${c.first_name} ${c.last_name}`}</option>)}</select></label>
+      <label>Customer (optional)<select value={form.customer_id} onChange={e=>setForm(old=>({...old,customer_id:e.target.value}))}><option value="">None</option>{options.data?.customers.map(c=><option key={c.id} value={c.id}>{customerLabel(c)}</option>)}</select></label>
       <div className="form-actions span-2"><button disabled={create.isPending}>{create.isPending?'Creating…':'Create Task'}</button></div>
       {create.error&&<p className="error span-2">{create.error instanceof Error?create.error.message:'Unable to create task'}</p>}
     </form>}
@@ -140,7 +141,7 @@ export function TasksPage(){
       {query.isLoading?<p>Loading tasks…</p>:query.error?<p className="error">{query.error instanceof Error?query.error.message:'Unable to load tasks'}</p>:query.data?.tasks.length?<div className="table-wrap"><table>
         <thead><tr><th>Task</th><th>Store</th><th>Priority</th><th>Due</th><th>Assigned</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>{query.data.tasks.map(task=><tr key={task.id} className={task.due_date&&task.due_date<today&&!['Completed','Cancelled'].includes(task.status)?'overdue-row':undefined}>
-          <td><strong>{task.title}</strong>{task.description&&<small className="issue-meta">{task.description}</small>}{task.customer&&<small className="issue-meta">Customer: {task.customer.company||`${task.customer.first_name} ${task.customer.last_name}`}</small>}</td>
+          <td><strong>{task.title}</strong>{task.description&&<small className="issue-meta">{task.description}</small>}{task.customer&&<small className="issue-meta">Customer: {customerLabel(task.customer)}</small>}</td>
           <td>{task.store?.name} #{task.store?.store_number}</td>
           <td><span className={`issue-priority ${task.priority.toLowerCase()}`}>{task.priority}</span></td>
           <td>{task.due_date||'No date'}{task.due_date&&task.due_date<today&&!['Completed','Cancelled'].includes(task.status)&&<small className="issue-meta">Overdue</small>}</td>

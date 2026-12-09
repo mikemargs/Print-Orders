@@ -37,7 +37,6 @@ const order = {
   description: 'Original description',
   artwork_path: '',
   production_notes: 'Print carefully',
-  customer_notes: '',
   tax_rate: 8.625,
   deposit: 0,
   discount: 0,
@@ -73,6 +72,28 @@ const customer = {
 }
 
 describe('OrderEditor saved-order view mode', () => {
+  it('completes an open saved order without changing payment or other fields', async () => {
+    vi.mocked(useSession).mockReturnValue({session:{...issueSession,location:{...issueSession.location,id:'s1'}},loading:false,refresh:vi.fn(),setSession:vi.fn(),switchLocation:vi.fn(),logout:vi.fn()})
+    vi.mocked(useOnline).mockReturnValue({online:true,lastSyncAt:''})
+    vi.mocked(cachedCustomers).mockResolvedValue([])
+    vi.mocked(apiFetch).mockImplementation(async(url,options)=>{
+      if(url==='/api/customers?limit=200')return {customers:[customer]}
+      if(url==='/api/orders/o1/files')return {files:[]}
+      if(url==='/api/orders/o1'&&options?.method==='PATCH'){
+        expect(JSON.parse(String(options.body))).toEqual({version:1,status:'Completed'})
+        return {...order,status:'Completed',version:2}
+      }
+      if(url==='/api/orders/o1')return order
+      throw new Error(url)
+    })
+    const client=new QueryClient({defaultOptions:{queries:{retry:false}}})
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/orders/o1']}><Routes><Route path='/orders/:id' element={<OrderEditor/>}/></Routes></MemoryRouter></QueryClientProvider>)
+    fireEvent.click(await screen.findByRole('button',{name:'Mark as Completed'}))
+    await screen.findByText('Completed',{exact:true})
+    expect(screen.queryByRole('button',{name:'Mark as Completed'})).not.toBeInTheDocument()
+    expect(screen.getAllByText('$27.16')).toHaveLength(2)
+    expect(cacheOrders).toHaveBeenLastCalledWith([expect.objectContaining({status:'Completed',deposit:0,balance:27.16})])
+  })
   it('opens read-only, allows explicit editing, then returns to read-only after save', async () => {
     vi.mocked(useSession).mockReturnValue({
       session: {
@@ -149,7 +170,7 @@ it('requires explicit manual price entry before saving a catalog line', async ()
   throw new Error('Unexpected API call '+url)
  })
  render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><MemoryRouter initialEntries={['/orders/new']}><Routes><Route path="/orders/new" element={<OrderEditor/>}/><Route path="/orders/:id" element={<p>Saved</p>}/></Routes></MemoryRouter></QueryClientProvider>)
- await screen.findByRole('option',{name:'Test Customer'})
+ await screen.findByRole('option',{name:'Customer c1'})
  expect(screen.getByLabelText('Tax %')).toHaveValue(8.625)
  expect(screen.getByLabelText('Priority')).toHaveValue('High')
  expect(screen.getByLabelText('Delivery')).toHaveValue('Ship')

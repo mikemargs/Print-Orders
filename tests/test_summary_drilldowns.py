@@ -13,7 +13,6 @@ from app.database import (
     EquipmentAsset,
     InventoryItem,
     Location,
-    Mailbox,
     OperationalTask,
     ShippingCase,
     WorkOrder,
@@ -113,62 +112,6 @@ class SummaryDrilldownTests(unittest.TestCase):
                 "/api/equipment", "equipment", "service_overdue", ["a", "b", "c", "tokyo"]
             )
             self.assertEqual(self.client.get("/api/equipment/summary").json()["service_overdue"], 4)
-
-    def test_mailbox_compliance_and_store_local_renewal_dates(self):
-        complete = {
-            "primary_id_on_file": True,
-            "secondary_id_on_file": True,
-            "form_1583_complete": True,
-            "msa_complete": True,
-            "phone_verified": True,
-        }
-        self.add(
-            Mailbox,
-            "a",
-            mailbox_number="1",
-            customer_id="c1",
-            renewal_date=date(2026, 10, 9),
-            **complete,
-        )
-        self.add(
-            Mailbox,
-            "b",
-            mailbox_number="2",
-            customer_id="c1",
-            location_id="l2",
-            renewal_date=date(2026, 10, 9),
-        )
-        self.add(
-            Mailbox,
-            "c",
-            mailbox_number="3",
-            customer_id="c2",
-            renewal_date=date(2026, 11, 8),
-            **complete,
-        )
-        self.add(
-            Mailbox,
-            "d",
-            mailbox_number="4",
-            customer_id="c1",
-            status="Closed",
-            renewal_date=date(2020, 1, 1),
-        )
-        self.add(Mailbox, "e", mailbox_number="5", customer_id="c1", renewal_date=None, **complete)
-        now = datetime(2026, 10, 9, 23, tzinfo=UTC)
-        with (
-            patch("app.services.drilldowns.utcnow", return_value=now),
-            patch("app.routers.mailboxes.utcnow", return_value=now),
-        ):
-            summary = self.client.get("/api/mailboxes/summary").json()
-            self.assertEqual(summary["overdue"], 1)
-            self.assertEqual(summary["due_30"], 2)
-            self.assert_view("/api/mailboxes", "mailboxes", "overdue", ["b"])
-            self.assert_view("/api/mailboxes", "mailboxes", "due_30", ["a", "c"])
-            self.assert_view("/api/mailboxes", "mailboxes", "missing_compliance", ["b"])
-            self.assert_view(
-                "/api/mailboxes", "mailboxes", "active", ["a", "b", "e"], customer_id="c1"
-            )
 
     def test_tasks_issues_and_shipping_ignore_closed_records(self):
         for model in [OperationalTask, CustomerIssue]:

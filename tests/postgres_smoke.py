@@ -13,18 +13,21 @@ sys.path.insert(0, str(ROOT / "server"))
 from app.auth_context import AuthContext
 from app.database import (
     Company,
+    Customer,
     Employee,
     InventoryAdjustment,
     InventoryItem,
     Location,
     SessionLocal,
     SyncEvent,
+    WorkOrder,
     engine,
 )
 from app.routers.inventory import create_inventory_item
 from app.schemas.assets import InventoryItemCreate
 from app.services.records import create_or_update_customer, create_or_update_order
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 
 
 def inventory_smoke() -> None:
@@ -118,7 +121,7 @@ def main() -> None:
             db.flush()
 
             auth = AuthContext(company_id, employee_id, "admin", location_id, 1)
-            create_or_update_customer(db, auth, customer_id, 0, {"company": "PostgreSQL Customer"})
+            create_or_update_customer(db, auth, customer_id, 0, {})
             order = create_or_update_order(
                 db,
                 auth,
@@ -133,6 +136,15 @@ def main() -> None:
                     "items": [{"item_name": "Poster", "quantity": 1, "unit_price": "100"}],
                 },
             )
+            for model, record_id, field in [(Customer, customer_id, "phone"), (WorkOrder, order_id, "customer_notes")]:
+                try:
+                    with db.begin_nested():
+                        db.execute(update(model).where(model.id == record_id).values({field: "private data"}))
+                except IntegrityError:
+                    pass
+                else:
+                    raise AssertionError(f"Database allowed removed customer field: {field}")
+
             if Decimal(order.total) != Decimal("108.63"):
                 raise AssertionError(f"Unexpected PostgreSQL total: {order.total!r}")
 
