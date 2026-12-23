@@ -113,9 +113,11 @@ automatically adds the three register cash amounts, and the sales **Final Total*
 automatically adds Register 1, Register 2, and Register 3 sales. Both totals are read
 only, update as their register amounts are changed or cleared, and are recalculated
 on save.
-The CMS table ends with a read-only **Total** row that adds all seven shipment rows
-separately for Mon–Fri, Saturday, and Sunday. These totals are calculated from the
-saved entries when reopening or printing. Older reports show blank Other package
+The CMS table ends with a read-only **Total for UPS Pickup** row that adds the five
+UPS shipment rows separately for Mon–Fri, Saturday, and Sunday. **High Values** and
+**Post Office Shipments** are recorded separately and excluded from this total.
+These totals are calculated from saved entries when reopening or printing.
+Older reports show blank Other package
 cells until entries are added; opening a report does not rewrite its archived data.
 Other entries and totals remain manual. Blank cells remain distinct from zero;
 each calculated total is blank until at least one of its register amounts is entered.
