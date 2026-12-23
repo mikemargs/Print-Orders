@@ -16,7 +16,7 @@ vi.mock('../dashboard/DashboardPage',()=>({DashboardPage:()=>null}))
 const store={id:'l2',name:'Selden',store_number:'5345',timezone:'America/New_York',active:true}
 const blankData=()=>({
   cms:Object.fromEntries(['ups_ground','ups_air','ups_three_day','ups_dropoffs','amazon_consolidated','high_values','post_office'].map(key=>[key,{mon_fri:null,sat:null,sun:null}])),
-  packages:Object.fromEntries(['ups','amazon','post_office','fed_ex'].map(key=>[key,{mon_fri:null,sat:null,sun:null}])),
+  packages:Object.fromEntries(['ups','amazon','post_office','fed_ex','other'].map(key=>[key,{mon_fri:null,sat:null,sun:null}])),
   tasks:{garbage_removal:'',sanitize_counters:'',air_tracking_am:'',air_tracking_pm:'',access_point_returns:'',clean_floors:'',amazon_bags:'',rfid_printers:'',retail_rack:''},
   supplies:Array.from({length:4},()=>({item:'',quantity:''})),
   register_deposits:Array.from({length:3},()=>({cash:null,checks:null})),
@@ -73,6 +73,51 @@ it('opens the section with the reference rows and saves blank cells separately f
   expect(reports[0].data.register_deposits[0].cash).toBe('125.25')
   expect(screen.getByRole('button',{name:'Print report'})).toBeEnabled()
   expect(screen.getByRole('button',{name:'Open report 2026-12-09 Selden #5345'})).toBeInTheDocument()
+})
+
+it('adds every CMS row into separate read-only column totals and updates changed or cleared counts',async()=>{
+  mount()
+  const weekday=await screen.findByLabelText('CMS total — Mon-Fri')
+  const saturday=screen.getByLabelText('CMS total — Sat')
+  const sunday=screen.getByLabelText('CMS total — Sun')
+  for(const total of [weekday,saturday,sunday]){
+    expect(total).toHaveProperty('readOnly',true)
+    expect(total).toHaveValue(null)
+  }
+  const labels=['Total UPS Ground Shipments','Total UPS AIR Shipments','Total 3 Day Shipments','Total UPS Drop Offs','Total Amazon Shipments Consolidated','High Values','Post Office Shipments']
+  for(const [index,label] of labels.entries()){
+    fireEvent.change(screen.getByLabelText(`${label} — Mon-Fri`),{target:{value:String(index+1)}})
+    fireEvent.change(screen.getByLabelText(`${label} — Sat`),{target:{value:String((index+1)*2)}})
+  }
+  fireEvent.change(screen.getByLabelText('Post Office Shipments — Sun'),{target:{value:'0'}})
+  expect(weekday).toHaveValue(28)
+  expect(saturday).toHaveValue(56)
+  expect(sunday).toHaveValue(0)
+  fireEvent.change(screen.getByLabelText('Total UPS Ground Shipments — Mon-Fri'),{target:{value:'10'}})
+  expect(weekday).toHaveValue(37)
+  fireEvent.change(screen.getByLabelText('Post Office Shipments — Mon-Fri'),{target:{value:''}})
+  expect(weekday).toHaveValue(30)
+  for(const label of labels)fireEvent.change(screen.getByLabelText(`${label} — Mon-Fri`),{target:{value:''}})
+  expect(weekday).toHaveValue(null)
+  expect(saturday).toHaveValue(56)
+})
+
+it('saves and reopens Other package counts with CMS column totals',async()=>{
+  const view=mount()
+  const other=await screen.findByLabelText('Other — Mon-Fri')
+  fireEvent.change(other,{target:{value:'5'}})
+  fireEvent.change(screen.getByLabelText('Other — Sat'),{target:{value:'0'}})
+  fireEvent.change(screen.getByLabelText('Total UPS Ground Shipments — Mon-Fri'),{target:{value:'7'}})
+  fireEvent.change(screen.getByLabelText('Total UPS AIR Shipments — Mon-Fri'),{target:{value:'3'}})
+  fireEvent.click(screen.getByRole('button',{name:'Save report'}))
+  await screen.findByRole('status')
+  expect(reports[0].data.packages.other).toEqual({mon_fri:5,sat:0,sun:null})
+  view.unmount()
+  mount()
+  expect(await screen.findByLabelText('Other — Mon-Fri')).toHaveValue(5)
+  expect(screen.getByLabelText('Other — Sat')).toHaveValue(0)
+  expect(screen.getByLabelText('Other — Sun')).toHaveValue(null)
+  expect(screen.getByLabelText('CMS total — Mon-Fri')).toHaveValue(10)
 })
 
 it('automatically adds register cash with exact cents and updates when amounts are changed or cleared',async()=>{

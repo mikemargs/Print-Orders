@@ -3,7 +3,7 @@ import { apiFetch } from './http'
 export type DayColumn = 'mon_fri' | 'sat' | 'sun'
 export type DayTotals = Record<DayColumn, number | null>
 export type CMSRow = 'ups_ground' | 'ups_air' | 'ups_three_day' | 'ups_dropoffs' | 'amazon_consolidated' | 'high_values' | 'post_office'
-export type PackageRow = 'ups' | 'amazon' | 'post_office' | 'fed_ex'
+export type PackageRow = 'ups' | 'amazon' | 'post_office' | 'fed_ex' | 'other'
 export type TaskField = 'garbage_removal' | 'sanitize_counters' | 'air_tracking_am' | 'air_tracking_pm' | 'access_point_returns' | 'clean_floors' | 'amazon_bags' | 'rfid_printers' | 'retail_rack'
 export type Money = string | null
 export type EndOfDayData = {
@@ -29,7 +29,7 @@ export function emptyEndOfDay(): EndOfDayData {
   const totals = (): DayTotals => ({ mon_fri: null, sat: null, sun: null })
   return {
     cms: { ups_ground: totals(), ups_air: totals(), ups_three_day: totals(), ups_dropoffs: totals(), amazon_consolidated: totals(), high_values: totals(), post_office: totals() },
-    packages: { ups: totals(), amazon: totals(), post_office: totals(), fed_ex: totals() },
+    packages: { ups: totals(), amazon: totals(), post_office: totals(), fed_ex: totals(), other: totals() },
     tasks: { garbage_removal: '', sanitize_counters: '', air_tracking_am: '', air_tracking_pm: '', access_point_returns: '', clean_floors: '', amazon_bags: '', rfid_printers: '', retail_rack: '' },
     supplies: Array.from({ length: 4 }, () => ({ item: '', quantity: '' })),
     register_deposits: Array.from({ length: 3 }, () => ({ cash: null, checks: null })),
