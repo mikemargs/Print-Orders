@@ -75,11 +75,12 @@ it('opens the section with the reference rows and saves blank cells separately f
   expect(screen.getByRole('button',{name:'Open report 2026-12-09 Selden #5345'})).toBeInTheDocument()
 })
 
-it('adds every CMS row into separate read-only column totals and updates changed or cleared counts',async()=>{
+it('adds only UPS pickup rows into the named column totals and ignores High Values and Post Office Shipments',async()=>{
   mount()
-  const weekday=await screen.findByLabelText('CMS total — Mon-Fri')
-  const saturday=screen.getByLabelText('CMS total — Sat')
-  const sunday=screen.getByLabelText('CMS total — Sun')
+  const weekday=await screen.findByLabelText('Total for UPS Pickup — Mon-Fri')
+  const saturday=screen.getByLabelText('Total for UPS Pickup — Sat')
+  const sunday=screen.getByLabelText('Total for UPS Pickup — Sun')
+  expect(screen.getByRole('rowheader',{name:'Total for UPS Pickup'})).toBeInTheDocument()
   for(const total of [weekday,saturday,sunday]){
     expect(total).toHaveProperty('readOnly',true)
     expect(total).toHaveValue(null)
@@ -89,17 +90,23 @@ it('adds every CMS row into separate read-only column totals and updates changed
     fireEvent.change(screen.getByLabelText(`${label} — Mon-Fri`),{target:{value:String(index+1)}})
     fireEvent.change(screen.getByLabelText(`${label} — Sat`),{target:{value:String((index+1)*2)}})
   }
-  fireEvent.change(screen.getByLabelText('Post Office Shipments — Sun'),{target:{value:'0'}})
-  expect(weekday).toHaveValue(28)
-  expect(saturday).toHaveValue(56)
+  fireEvent.change(screen.getByLabelText('High Values — Sun'),{target:{value:'17'}})
+  fireEvent.change(screen.getByLabelText('Post Office Shipments — Sun'),{target:{value:'19'}})
+  expect(weekday).toHaveValue(15)
+  expect(saturday).toHaveValue(30)
+  expect(sunday).toHaveValue(null)
+  fireEvent.change(screen.getByLabelText('Total UPS Ground Shipments — Sun'),{target:{value:'0'}})
   expect(sunday).toHaveValue(0)
-  fireEvent.change(screen.getByLabelText('Total UPS Ground Shipments — Mon-Fri'),{target:{value:'10'}})
-  expect(weekday).toHaveValue(37)
+  fireEvent.change(screen.getByLabelText('High Values — Mon-Fri'),{target:{value:'600'}})
   fireEvent.change(screen.getByLabelText('Post Office Shipments — Mon-Fri'),{target:{value:''}})
-  expect(weekday).toHaveValue(30)
+  expect(weekday).toHaveValue(15)
+  fireEvent.change(screen.getByLabelText('Total UPS Ground Shipments — Mon-Fri'),{target:{value:'10'}})
+  expect(weekday).toHaveValue(24)
+  fireEvent.change(screen.getByLabelText('Total UPS AIR Shipments — Mon-Fri'),{target:{value:''}})
+  expect(weekday).toHaveValue(22)
   for(const label of labels)fireEvent.change(screen.getByLabelText(`${label} — Mon-Fri`),{target:{value:''}})
   expect(weekday).toHaveValue(null)
-  expect(saturday).toHaveValue(56)
+  expect(saturday).toHaveValue(30)
 })
 
 it('saves and reopens Other package counts with CMS column totals',async()=>{
@@ -109,6 +116,8 @@ it('saves and reopens Other package counts with CMS column totals',async()=>{
   fireEvent.change(screen.getByLabelText('Other — Sat'),{target:{value:'0'}})
   fireEvent.change(screen.getByLabelText('Total UPS Ground Shipments — Mon-Fri'),{target:{value:'7'}})
   fireEvent.change(screen.getByLabelText('Total UPS AIR Shipments — Mon-Fri'),{target:{value:'3'}})
+  fireEvent.change(screen.getByLabelText('High Values — Mon-Fri'),{target:{value:'25'}})
+  fireEvent.change(screen.getByLabelText('Post Office Shipments — Mon-Fri'),{target:{value:'50'}})
   fireEvent.click(screen.getByRole('button',{name:'Save report'}))
   await screen.findByRole('status')
   expect(reports[0].data.packages.other).toEqual({mon_fri:5,sat:0,sun:null})
@@ -117,7 +126,9 @@ it('saves and reopens Other package counts with CMS column totals',async()=>{
   expect(await screen.findByLabelText('Other — Mon-Fri')).toHaveValue(5)
   expect(screen.getByLabelText('Other — Sat')).toHaveValue(0)
   expect(screen.getByLabelText('Other — Sun')).toHaveValue(null)
-  expect(screen.getByLabelText('CMS total — Mon-Fri')).toHaveValue(10)
+  expect(screen.getByLabelText('Total for UPS Pickup — Mon-Fri')).toHaveValue(10)
+  expect(screen.getByLabelText('High Values — Mon-Fri')).toHaveValue(25)
+  expect(screen.getByLabelText('Post Office Shipments — Mon-Fri')).toHaveValue(50)
 })
 
 it('automatically adds register cash with exact cents and updates when amounts are changed or cleared',async()=>{

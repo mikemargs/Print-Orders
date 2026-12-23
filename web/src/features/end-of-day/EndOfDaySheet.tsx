@@ -40,9 +40,10 @@ function TextInput({ label, value, onChange, maxLength }: { label: string; value
     <span className='eod-print-value'>{value || '\u00a0'}</span></>
 }
 
-function CountTable({ title, rows, values, onChange, totalLabel }: {
+function CountTable({ title, rows, values, onChange, totalLabel, excludedTotalKeys = [], totalHint }: {
   title: string; rows: readonly (readonly [string, string])[]; values: Record<string, DayTotals>;
-  onChange: (key: string, day: DayColumn, value: number | null) => void; totalLabel?: string
+  onChange: (key: string, day: DayColumn, value: number | null) => void; totalLabel?: string;
+  excludedTotalKeys?: readonly string[]; totalHint?: string
 }) {
   return <table className='eod-count-table'>
     <colgroup><col className='eod-count-label' /><col className='eod-weekday' /><col /><col /></colgroup>
@@ -50,11 +51,11 @@ function CountTable({ title, rows, values, onChange, totalLabel }: {
     <tbody>{rows.map(([key, label]) => <tr key={key}><th scope='row' className={key === 'amazon_consolidated' ? 'eod-bold' : undefined}>{label}</th>
       {days.map(day => <td key={day.key} className={`eod-day-${day.key}`}><NumberInput label={`${label} — ${day.label}`} value={values[key]?.[day.key] ?? null} onChange={value => onChange(key, day.key, value === '' ? null : Number(value))} /></td>)}
     </tr>)}</tbody>
-    {totalLabel && <tfoot><tr className='eod-totals-row'><th scope='row'>Total</th>{days.map(day => {
-      const amounts = rows.map(([key]) => values[key]?.[day.key] ?? null).filter(value => value !== null)
+    {totalLabel && <tfoot><tr className='eod-totals-row'><th scope='row'>{totalLabel}</th>{days.map(day => {
+      const amounts = rows.filter(([key]) => !excludedTotalKeys.includes(key)).map(([key]) => values[key]?.[day.key] ?? null).filter(value => value !== null)
       return <td key={day.key} className={`eod-day-${day.key}`}><NumberInput label={`${totalLabel} — ${day.label}`}
         value={amounts.length ? amounts.reduce((sum, amount) => sum + amount, 0) : null} readOnly
-        calculationHint='Automatically calculated from all entries in this column' /></td>
+        calculationHint={totalHint ?? 'Automatically calculated from all entries in this column'} /></td>
     })}</tr></tfoot>}
   </table>
 }
@@ -86,7 +87,9 @@ export function EndOfDaySheet({ data, store, date, onChange, disabled }: {
   return <div className='eod-report-scroll'><div className='eod-sheet-frame'>
     <fieldset className='eod-sheet' data-store-number={store.store_number} disabled={disabled} aria-label={`${store.name} End of Day report for ${date}`}>
       <div className='eod-left'>
-        <CountTable title='CMS End Of Day Report' rows={cmsRows} values={data.cms} totalLabel='CMS total' onChange={(...args) => counts('cms', ...args)} />
+        <CountTable title='CMS End Of Day Report' rows={cmsRows} values={data.cms} totalLabel='Total for UPS Pickup'
+          excludedTotalKeys={['high_values', 'post_office']} totalHint='Excludes High Values and Post Office Shipments'
+          onChange={(...args) => counts('cms', ...args)} />
         <CountTable title='Packages Received' rows={packageRows} values={data.packages} onChange={(...args) => counts('packages', ...args)} />
         <table className='eod-narrow'><colgroup><col className='eod-task-label' /><col /><col /></colgroup>
           <thead><tr><th>Every Day Tasks</th><th colSpan={2}>Initial</th></tr></thead>
