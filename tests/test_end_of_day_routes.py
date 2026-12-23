@@ -2,7 +2,7 @@ import unittest
 
 import test_assets_routes
 from app.auth_context import AuthContext
-from app.database import Company, Employee, Location
+from app.database import Company, Employee, EndOfDayReport, Location
 from app.web_sessions import create_employee_session
 
 
@@ -51,6 +51,42 @@ class EndOfDayRouteTests(unittest.TestCase):
         self.assertEqual(older['reports'][0]['id'], saved['id'])
         filtered = self.client.get('/api/end-of-day?date_from=2026-12-09&date_to=2026-12-09').json()
         self.assertEqual(filtered['total'], 1)
+
+    def test_other_package_counts_save_reopen_update_and_validate(self):
+        path = '/api/end-of-day/l1/2026-12-09'
+        for invalid in (-1, 1.5, True, 1_000_000_001):
+            body = self.body()
+            body['data']['packages']['other'] = {'mon_fri': invalid}
+            self.assertEqual(self.client.put(path, json=body, headers=self.headers).status_code, 422)
+        body = self.body()
+        body['data']['packages']['other'] = {'mon_fri': 7, 'sat': 0}
+        created = self.client.put(path, json=body, headers=self.headers)
+        self.assertEqual(created.status_code, 201, created.text)
+        expected = {'mon_fri': 7, 'sat': 0, 'sun': None}
+        self.assertEqual(created.json()['data']['packages']['other'], expected)
+        self.assertEqual(self.client.get(path).json()['report']['data']['packages']['other'], expected)
+        body['version'] = 1
+        body['data']['packages']['other'] = {'mon_fri': None, 'sun': 3}
+        updated = self.client.put(path, json=body, headers=self.headers)
+        self.assertEqual(updated.status_code, 200, updated.text)
+        self.assertEqual(self.client.get(path).json()['report']['data']['packages']['other'], {'mon_fri': None, 'sat': None, 'sun': 3})
+
+    def test_older_reports_get_blank_other_counts_without_rewriting_the_archive(self):
+        path = '/api/end-of-day/l1/2026-12-09'
+        created = self.client.put(path, json=self.body(), headers=self.headers)
+        self.assertEqual(created.status_code, 201, created.text)
+        report_id = created.json()['id']
+        with self.Session() as db:
+            row = db.get(EndOfDayReport, report_id)
+            packages = {key: value for key, value in row.data['packages'].items() if key != 'other'}
+            row.data = {**row.data, 'packages': packages, 'deposit': {**row.data['deposit'], 'cash': '42.00'}}
+            db.commit()
+        reopened = self.client.get(path).json()['report']
+        self.assertEqual(reopened['data']['packages']['other'], {'mon_fri': None, 'sat': None, 'sun': None})
+        self.assertEqual(reopened['data']['deposit']['cash'], '42.00')
+        self.assertEqual(reopened['version'], 1)
+        with self.Session() as db:
+            self.assertNotIn('other', db.get(EndOfDayReport, report_id).data['packages'])
 
     def test_cash_deposit_is_calculated_and_saved_from_all_three_registers(self):
         path = '/api/end-of-day/l1/2026-12-09'

@@ -37,6 +37,7 @@ class PackageTotals(StrictBody):
     amazon: DayTotals = Field(default_factory=DayTotals)
     post_office: DayTotals = Field(default_factory=DayTotals)
     fed_ex: DayTotals = Field(default_factory=DayTotals)
+    other: DayTotals = Field(default_factory=DayTotals)
 
 
 class TaskInitials(StrictBody):

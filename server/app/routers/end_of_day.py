@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import Employee, EndOfDayReport, Location, utcnow
-from ..schemas.end_of_day import EndOfDaySave
+from ..schemas.end_of_day import DayTotals, EndOfDaySave
 from ..web_sessions import get_web_db, web_auth_context, web_mutation_context
 
 router = APIRouter(prefix='/api/end-of-day', tags=['end-of-day'])
@@ -44,7 +44,10 @@ def _serialize(db, row, include_data=True):
         'updated_at': row.updated_at.replace(tzinfo=row.updated_at.tzinfo or UTC).isoformat(),
     }
     if include_data:
-        result['data'] = row.data
+        # Older reports have no Other row. Add blank cells to the response only.
+        packages = {**row.data['packages']}
+        packages.setdefault('other', DayTotals().model_dump(mode='json'))
+        result['data'] = {**row.data, 'packages': packages}
     return result
 
 

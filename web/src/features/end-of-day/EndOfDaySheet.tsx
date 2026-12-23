@@ -9,6 +9,7 @@ const cmsRows = [
 const packageRows = [
   ['ups', 'UPS Packages Received'], ['amazon', 'Amazon Packages Received'],
   ['post_office', 'Post Office Packages Received'], ['fed_ex', 'Fed Ex Packages Received'],
+  ['other', 'Other'],
 ] as const
 const tasks: { key: TaskField; label: string }[] = [
   { key: 'garbage_removal', label: 'Garbage Removal' },
@@ -27,11 +28,11 @@ function sumRegisterAmounts(values: Money[]): Money {
   return amounts.length ? (amounts.reduce((sum, amount) => sum + Math.round(Number(amount) * 100), 0) / 100).toFixed(2) : null
 }
 
-function NumberInput({ label, value, onChange, money = false, readOnly = false }: { label: string; value: number | Money; onChange: (value: string) => void; money?: boolean; readOnly?: boolean }) {
+function NumberInput({ label, value, onChange, money = false, readOnly = false, calculationHint }: { label: string; value: number | Money; onChange?: (value: string) => void; money?: boolean; readOnly?: boolean; calculationHint?: string }) {
   return <input aria-label={label} type='number' min='0' max={money ? '999999999.99' : '1000000000'} step={money ? '0.01' : '1'}
     inputMode={money ? 'decimal' : 'numeric'} value={value ?? ''} readOnly={readOnly}
-    title={readOnly ? 'Automatically calculated from the three register amounts' : undefined}
-    onChange={event => onChange(event.target.value)} />
+    title={readOnly ? calculationHint ?? 'Automatically calculated from the three register amounts' : undefined}
+    onChange={event => onChange?.(event.target.value)} />
 }
 
 function TextInput({ label, value, onChange, maxLength }: { label: string; value: string; onChange: (value: string) => void; maxLength: number }) {
@@ -39,16 +40,22 @@ function TextInput({ label, value, onChange, maxLength }: { label: string; value
     <span className='eod-print-value'>{value || '\u00a0'}</span></>
 }
 
-function CountTable({ title, rows, values, onChange }: {
+function CountTable({ title, rows, values, onChange, totalLabel }: {
   title: string; rows: readonly (readonly [string, string])[]; values: Record<string, DayTotals>;
-  onChange: (key: string, day: DayColumn, value: number | null) => void
+  onChange: (key: string, day: DayColumn, value: number | null) => void; totalLabel?: string
 }) {
   return <table className='eod-count-table'>
     <colgroup><col className='eod-count-label' /><col className='eod-weekday' /><col /><col /></colgroup>
     <thead><tr><th rowSpan={2}>{title}</th><th colSpan={3}><u>Totals</u></th></tr><tr>{days.map(day => <th key={day.key}>{day.label}</th>)}</tr></thead>
     <tbody>{rows.map(([key, label]) => <tr key={key}><th scope='row' className={key === 'amazon_consolidated' ? 'eod-bold' : undefined}>{label}</th>
-      {days.map(day => <td key={day.key} className={`eod-day-${day.key}`}><NumberInput label={`${label} — ${day.label}`} value={values[key][day.key]} onChange={value => onChange(key, day.key, value === '' ? null : Number(value))} /></td>)}
+      {days.map(day => <td key={day.key} className={`eod-day-${day.key}`}><NumberInput label={`${label} — ${day.label}`} value={values[key]?.[day.key] ?? null} onChange={value => onChange(key, day.key, value === '' ? null : Number(value))} /></td>)}
     </tr>)}</tbody>
+    {totalLabel && <tfoot><tr className='eod-totals-row'><th scope='row'>Total</th>{days.map(day => {
+      const amounts = rows.map(([key]) => values[key]?.[day.key] ?? null).filter(value => value !== null)
+      return <td key={day.key} className={`eod-day-${day.key}`}><NumberInput label={`${totalLabel} — ${day.label}`}
+        value={amounts.length ? amounts.reduce((sum, amount) => sum + amount, 0) : null} readOnly
+        calculationHint='Automatically calculated from all entries in this column' /></td>
+    })}</tr></tfoot>}
   </table>
 }
 
@@ -79,7 +86,7 @@ export function EndOfDaySheet({ data, store, date, onChange, disabled }: {
   return <div className='eod-report-scroll'><div className='eod-sheet-frame'>
     <fieldset className='eod-sheet' data-store-number={store.store_number} disabled={disabled} aria-label={`${store.name} End of Day report for ${date}`}>
       <div className='eod-left'>
-        <CountTable title='CMS End Of Day Report' rows={cmsRows} values={data.cms} onChange={(...args) => counts('cms', ...args)} />
+        <CountTable title='CMS End Of Day Report' rows={cmsRows} values={data.cms} totalLabel='CMS total' onChange={(...args) => counts('cms', ...args)} />
         <CountTable title='Packages Received' rows={packageRows} values={data.packages} onChange={(...args) => counts('packages', ...args)} />
         <table className='eod-narrow'><colgroup><col className='eod-task-label' /><col /><col /></colgroup>
           <thead><tr><th>Every Day Tasks</th><th colSpan={2}>Initial</th></tr></thead>
