@@ -113,6 +113,43 @@ it('saves and reopens the calculated cash total while preserving the other depos
   expect(await screen.findByLabelText('Total Cash Deposit')).toHaveValue(115.25)
 })
 
+it('automatically adds register sales and updates exact cents when amounts change or are cleared',async()=>{
+  mount()
+  const total=await screen.findByLabelText('Final Total sales total')
+  expect(total).toHaveProperty('readOnly',true)
+  expect(total).toHaveValue(null)
+  const sales=(register:number)=>screen.getByLabelText(`Register ${register} sales total`)
+  fireEvent.change(sales(1),{target:{value:'0.10'}})
+  fireEvent.change(sales(2),{target:{value:'0.20'}})
+  fireEvent.change(sales(3),{target:{value:'0.03'}})
+  expect(total).toHaveValue(0.33)
+  fireEvent.change(sales(2),{target:{value:'1.29'}})
+  expect(total).toHaveValue(1.42)
+  fireEvent.change(sales(1),{target:{value:''}})
+  expect(total).toHaveValue(1.32)
+  fireEvent.change(sales(3),{target:{value:'0'}})
+  fireEvent.change(sales(2),{target:{value:''}})
+  expect(total).toHaveValue(0)
+  fireEvent.change(sales(3),{target:{value:''}})
+  expect(total).toHaveValue(null)
+})
+
+it('saves and reopens the combined sales total separately from cash deposits',async()=>{
+  const view=mount()
+  await screen.findByLabelText('Final Total sales total')
+  fireEvent.change(screen.getByLabelText('Register 1 Total Deposit Cash'),{target:{value:'10.00'}})
+  for(const [index,value] of ['350.25','25.50','100.00'].entries()){
+    fireEvent.change(screen.getByLabelText(`Register ${index+1} sales total`),{target:{value}})
+  }
+  fireEvent.click(screen.getByRole('button',{name:'Save report'}))
+  await screen.findByRole('status')
+  expect(reports[0].data.sales).toEqual({register_1:'350.25',register_2:'25.50',register_3:'100.00',final_total:'475.75'})
+  expect(reports[0].data.deposit.cash).toBe('10.00')
+  view.unmount()
+  mount()
+  expect(await screen.findByLabelText('Final Total sales total')).toHaveValue(475.75)
+})
+
 it('preserves an unsaved report on conflict until the saved version is explicitly loaded',async()=>{
   reports=[record()]
   const latest={...record(),version:2,data:{...blankData(),person_responsible:'Updated staff'}}
