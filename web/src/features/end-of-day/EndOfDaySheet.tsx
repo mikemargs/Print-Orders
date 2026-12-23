@@ -21,10 +21,16 @@ const tasks: { key: TaskField; label: string }[] = [
 ]
 const days: { key: DayColumn; label: string }[] = [{ key: 'mon_fri', label: 'Mon-Fri' }, { key: 'sat', label: 'Sat' }, { key: 'sun', label: 'Sun' }]
 
+function sumRegisterAmounts(values: Money[]): Money {
+  const amounts = values.filter(amount => amount !== null)
+  // Add integer cents to keep decimal amounts exact within the register limits.
+  return amounts.length ? (amounts.reduce((sum, amount) => sum + Math.round(Number(amount) * 100), 0) / 100).toFixed(2) : null
+}
+
 function NumberInput({ label, value, onChange, money = false, readOnly = false }: { label: string; value: number | Money; onChange: (value: string) => void; money?: boolean; readOnly?: boolean }) {
   return <input aria-label={label} type='number' min='0' max={money ? '999999999.99' : '1000000000'} step={money ? '0.01' : '1'}
     inputMode={money ? 'decimal' : 'numeric'} value={value ?? ''} readOnly={readOnly}
-    title={readOnly ? 'Automatically calculated from the three register cash deposits' : undefined}
+    title={readOnly ? 'Automatically calculated from the three register amounts' : undefined}
     onChange={event => onChange(event.target.value)} />
 }
 
@@ -57,13 +63,16 @@ export function EndOfDaySheet({ data, store, date, onChange, disabled }: {
     onChange({ ...data, [section]: { ...values, [key]: { ...values[key], [day]: value } } })
   }
   function money(section: 'deposit' | 'sales', key: string, value: string) {
-    onChange({ ...data, [section]: { ...data[section], [key]: value === '' ? null : value } })
+    const next = { ...data, [section]: { ...data[section], [key]: value === '' ? null : value } }
+    if (section === 'sales') {
+      const { register_1, register_2, register_3 } = next.sales
+      next.sales.final_total = sumRegisterAmounts([register_1, register_2, register_3])
+    }
+    onChange(next)
   }
   function deposit(index: number, key: 'cash' | 'checks', value: string) {
     const registers = data.register_deposits.map((row, position) => position === index ? { ...row, [key]: value === '' ? null : value } : row)
-    const amounts = registers.flatMap(row => row.cash === null ? [] : [row.cash])
-    // Add integer cents to keep decimal amounts exact within the register limits.
-    const cash = amounts.length ? (amounts.reduce((sum, amount) => sum + Math.round(Number(amount) * 100), 0) / 100).toFixed(2) : null
+    const cash = sumRegisterAmounts(registers.map(row => row.cash))
     onChange({ ...data, register_deposits: registers, deposit: key === 'cash' ? { ...data.deposit, cash } : data.deposit })
   }
   const columns = <colgroup><col className='eod-side-label' /><col /></colgroup>
@@ -108,7 +117,7 @@ export function EndOfDaySheet({ data, store, date, onChange, disabled }: {
           <tbody>{([['cash_bags', 'Cash Bag Count'], ['coin_bags', 'Coin Bag Count'], ['stamp_books', 'Flag Books of Stamps Count'], ['mailbox_notices', 'Mailbox Notices Printed']] as const).map(([key, label]) => <tr key={key}><th scope='row' className={key === 'stamp_books' ? 'eod-bold' : undefined}>{label}</th><td><NumberInput label={label} value={data.additional[key]} onChange={value => onChange({ ...data, additional: { ...data.additional, [key]: value === '' ? null : Number(value) } })} /></td></tr>)}</tbody>
         </table>
         <table className='eod-sales'>{columns}<thead><tr><th colSpan={2}>Sales Totals</th></tr></thead>
-          <tbody>{([['register_1', 'Register 1'], ['register_2', 'Register 2'], ['register_3', 'Register 3'], ['final_total', 'Final Total']] as const).map(([key, label]) => <tr key={key}><th scope='row'>{label}</th><td><NumberInput label={`${label} sales total`} value={data.sales[key]} money onChange={value => money('sales', key, value)} /></td></tr>)}</tbody>
+          <tbody>{([['register_1', 'Register 1'], ['register_2', 'Register 2'], ['register_3', 'Register 3'], ['final_total', 'Final Total']] as const).map(([key, label]) => <tr key={key}><th scope='row'>{label}</th><td><NumberInput label={`${label} sales total`} value={data.sales[key]} money readOnly={key === 'final_total'} onChange={value => money('sales', key, value)} /></td></tr>)}</tbody>
         </table>
       </div>
     </fieldset>

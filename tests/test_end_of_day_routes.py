@@ -72,6 +72,28 @@ class EndOfDayRouteTests(unittest.TestCase):
                 self.assertEqual(response.json()['data']['deposit'], deposit)
                 self.assertEqual(self.client.get(path).json()['report']['data']['deposit'], deposit)
 
+    def test_final_sales_total_is_calculated_and_saved_from_all_three_registers(self):
+        path = '/api/end-of-day/l1/2026-12-09'
+        cases = [
+            (['0.10', '0.20', '0.03'], '999.00', '0.33'),
+            (['350.25', '25.50', '100.00'], None, '475.75'),
+            ([None, None, '5.00'], None, '5.00'),
+            ([None, '0', None], None, '0.00'),
+            ([None, None, None], '999.00', None),
+            (['999999999.99'] * 3, '2999999999.97', '2999999999.97'),
+        ]
+        for version, (amounts, supplied_total, expected) in enumerate(cases):
+            with self.subTest(amounts=amounts):
+                body = self.body(version)
+                body['data']['sales'] = {f'register_{index}': amount for index, amount in enumerate(amounts, 1)}
+                body['data']['sales']['final_total'] = supplied_total
+                response = self.client.put(path, json=body, headers=self.headers)
+                self.assertEqual(response.status_code, 201 if version == 0 else 200, response.text)
+                self.assertEqual(response.json()['data']['sales']['final_total'], expected)
+                saved = self.client.get(path).json()['report']['data']
+                self.assertEqual(saved['sales']['final_total'], expected)
+                self.assertEqual(saved['deposit']['cash'], '125.25')
+
     def test_duplicate_and_stale_saves_require_review(self):
         path = '/api/end-of-day/l1/2026-12-09'
         original = self.client.put(path, json=self.body(), headers=self.headers)

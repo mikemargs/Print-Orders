@@ -7,8 +7,13 @@ from .assets import StrictBody
 
 Count = Annotated[int, Field(strict=True, ge=0, le=1_000_000_000)]
 Money = Annotated[Decimal, Field(ge=0, le=Decimal('999999999.99'), max_digits=11, decimal_places=2, allow_inf_nan=False)]
-CashTotal = Annotated[Decimal, Field(ge=0, le=Decimal('2999999999.97'), max_digits=12, decimal_places=2, allow_inf_nan=False)]
+ThreeRegisterTotal = Annotated[Decimal, Field(ge=0, le=Decimal('2999999999.97'), max_digits=12, decimal_places=2, allow_inf_nan=False)]
 Initials = Annotated[str, Field(max_length=20)]
+
+
+def _sum_register_amounts(values: list[Decimal | None]) -> Decimal | None:
+    amounts = [value for value in values if value is not None]
+    return sum(amounts, Decimal('0.00')).quantize(Decimal('0.01')) if amounts else None
 
 
 class DayTotals(StrictBody):
@@ -57,7 +62,7 @@ class RegisterDeposit(StrictBody):
 
 
 class DepositTotals(RegisterDeposit):
-    cash: CashTotal | None = None
+    cash: ThreeRegisterTotal | None = None
     total: Money | None = None
 
 
@@ -72,7 +77,7 @@ class SalesTotals(StrictBody):
     register_1: Money | None = None
     register_2: Money | None = None
     register_3: Money | None = None
-    final_total: Money | None = None
+    final_total: ThreeRegisterTotal | None = None
 
 
 class EndOfDayData(StrictBody):
@@ -87,9 +92,9 @@ class EndOfDayData(StrictBody):
     sales: SalesTotals = Field(default_factory=SalesTotals)
 
     @model_validator(mode='after')
-    def calculate_cash_deposit(self) -> Self:
-        amounts = [register.cash for register in self.register_deposits if register.cash is not None]
-        self.deposit.cash = sum(amounts, Decimal('0.00')).quantize(Decimal('0.01')) if amounts else None
+    def calculate_register_totals(self) -> Self:
+        self.deposit.cash = _sum_register_amounts([register.cash for register in self.register_deposits])
+        self.sales.final_total = _sum_register_amounts([self.sales.register_1, self.sales.register_2, self.sales.register_3])
         return self
 
 
