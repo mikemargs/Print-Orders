@@ -108,8 +108,12 @@ confirmation and review the refreshed item before trying again.
 **End of Day** reproduces the closing worksheet with CMS shipment counts,
 packages received, task initials (including separate AM/PM air tracking), four
 supplies rows, three registers' cash/check deposits, deposit totals, the deposit
-responsible person, additional-item counts, and sales totals. Entries, including
-totals, are manual. Blank cells remain distinct from zero.
+responsible person, additional-item counts, and sales totals. **Total Cash Deposit**
+automatically adds the three register cash amounts and cannot be entered directly.
+It updates as register cash is changed or cleared, and is recalculated on save.
+Other entries and totals remain manual. Blank cells remain distinct from zero;
+the cash total is blank until at least one register cash amount is entered.
+Previously saved reports retain their stored values until edited and saved again.
 
 Select the store and business date, fill in the sheet, then **Save report**. One
 report is saved per store/date. Reopen it with the date picker or **Saved reports**,

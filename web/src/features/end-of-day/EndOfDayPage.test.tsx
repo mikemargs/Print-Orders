@@ -75,6 +75,44 @@ it('opens the section with the reference rows and saves blank cells separately f
   expect(screen.getByRole('button',{name:'Open report 2026-12-09 Selden #5345'})).toBeInTheDocument()
 })
 
+it('automatically adds register cash with exact cents and updates when amounts are changed or cleared',async()=>{
+  mount()
+  const total=await screen.findByLabelText('Total Cash Deposit')
+  expect(total).toHaveProperty('readOnly',true)
+  expect(total).toHaveValue(null)
+  const cash=(register:number)=>screen.getByLabelText(`Register ${register} Total Deposit Cash`)
+  fireEvent.change(cash(1),{target:{value:'0.10'}})
+  fireEvent.change(cash(2),{target:{value:'0.20'}})
+  fireEvent.change(cash(3),{target:{value:'0.03'}})
+  expect(total).toHaveValue(0.33)
+  fireEvent.change(cash(2),{target:{value:'1.29'}})
+  expect(total).toHaveValue(1.42)
+  fireEvent.change(cash(1),{target:{value:''}})
+  expect(total).toHaveValue(1.32)
+  fireEvent.change(cash(3),{target:{value:'0'}})
+  fireEvent.change(cash(2),{target:{value:''}})
+  expect(total).toHaveValue(0)
+  fireEvent.change(cash(3),{target:{value:''}})
+  expect(total).toHaveValue(null)
+})
+
+it('saves and reopens the calculated cash total while preserving the other deposit entries',async()=>{
+  const view=mount()
+  await screen.findByLabelText('Total Cash Deposit')
+  for(const [index,value] of ['100.25','10.00','5.00'].entries()){
+    fireEvent.change(screen.getByLabelText(`Register ${index+1} Total Deposit Cash`),{target:{value}})
+  }
+  fireEvent.change(screen.getByLabelText('Register 1 Total Deposit Checks'),{target:{value:'25.75'}})
+  fireEvent.change(screen.getByLabelText('Total Check Deposit'),{target:{value:'25.75'}})
+  fireEvent.change(screen.getByLabelText('Deposit Total'),{target:{value:'141.00'}})
+  fireEvent.click(screen.getByRole('button',{name:'Save report'}))
+  await screen.findByRole('status')
+  expect(reports[0].data.deposit).toEqual({cash:'115.25',checks:'25.75',total:'141.00'})
+  view.unmount()
+  mount()
+  expect(await screen.findByLabelText('Total Cash Deposit')).toHaveValue(115.25)
+})
+
 it('preserves an unsaved report on conflict until the saved version is explicitly loaded',async()=>{
   reports=[record()]
   const latest={...record(),version:2,data:{...blankData(),person_responsible:'Updated staff'}}
