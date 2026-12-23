@@ -1,12 +1,13 @@
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .assets import StrictBody
 
 Count = Annotated[int, Field(strict=True, ge=0, le=1_000_000_000)]
 Money = Annotated[Decimal, Field(ge=0, le=Decimal('999999999.99'), max_digits=11, decimal_places=2, allow_inf_nan=False)]
+CashTotal = Annotated[Decimal, Field(ge=0, le=Decimal('2999999999.97'), max_digits=12, decimal_places=2, allow_inf_nan=False)]
 Initials = Annotated[str, Field(max_length=20)]
 
 
@@ -56,6 +57,7 @@ class RegisterDeposit(StrictBody):
 
 
 class DepositTotals(RegisterDeposit):
+    cash: CashTotal | None = None
     total: Money | None = None
 
 
@@ -83,6 +85,12 @@ class EndOfDayData(StrictBody):
     person_responsible: str = Field(default='', max_length=120)
     additional: AdditionalItems = Field(default_factory=AdditionalItems)
     sales: SalesTotals = Field(default_factory=SalesTotals)
+
+    @model_validator(mode='after')
+    def calculate_cash_deposit(self) -> Self:
+        amounts = [register.cash for register in self.register_deposits if register.cash is not None]
+        self.deposit.cash = sum(amounts, Decimal('0.00')).quantize(Decimal('0.01')) if amounts else None
+        return self
 
 
 class EndOfDaySave(StrictBody):

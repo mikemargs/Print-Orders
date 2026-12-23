@@ -21,9 +21,11 @@ const tasks: { key: TaskField; label: string }[] = [
 ]
 const days: { key: DayColumn; label: string }[] = [{ key: 'mon_fri', label: 'Mon-Fri' }, { key: 'sat', label: 'Sat' }, { key: 'sun', label: 'Sun' }]
 
-function NumberInput({ label, value, onChange, money = false }: { label: string; value: number | Money; onChange: (value: string) => void; money?: boolean }) {
+function NumberInput({ label, value, onChange, money = false, readOnly = false }: { label: string; value: number | Money; onChange: (value: string) => void; money?: boolean; readOnly?: boolean }) {
   return <input aria-label={label} type='number' min='0' max={money ? '999999999.99' : '1000000000'} step={money ? '0.01' : '1'}
-    inputMode={money ? 'decimal' : 'numeric'} value={value ?? ''} onChange={event => onChange(event.target.value)} />
+    inputMode={money ? 'decimal' : 'numeric'} value={value ?? ''} readOnly={readOnly}
+    title={readOnly ? 'Automatically calculated from the three register cash deposits' : undefined}
+    onChange={event => onChange(event.target.value)} />
 }
 
 function TextInput({ label, value, onChange, maxLength }: { label: string; value: string; onChange: (value: string) => void; maxLength: number }) {
@@ -58,7 +60,11 @@ export function EndOfDaySheet({ data, store, date, onChange, disabled }: {
     onChange({ ...data, [section]: { ...data[section], [key]: value === '' ? null : value } })
   }
   function deposit(index: number, key: 'cash' | 'checks', value: string) {
-    onChange({ ...data, register_deposits: data.register_deposits.map((row, position) => position === index ? { ...row, [key]: value === '' ? null : value } : row) })
+    const registers = data.register_deposits.map((row, position) => position === index ? { ...row, [key]: value === '' ? null : value } : row)
+    const amounts = registers.flatMap(row => row.cash === null ? [] : [row.cash])
+    // Add integer cents to keep decimal amounts exact within the register limits.
+    const cash = amounts.length ? (amounts.reduce((sum, amount) => sum + Math.round(Number(amount) * 100), 0) / 100).toFixed(2) : null
+    onChange({ ...data, register_deposits: registers, deposit: key === 'cash' ? { ...data.deposit, cash } : data.deposit })
   }
   const columns = <colgroup><col className='eod-side-label' /><col /></colgroup>
   return <div className='eod-report-scroll'><div className='eod-sheet-frame'>
@@ -95,7 +101,7 @@ export function EndOfDaySheet({ data, store, date, onChange, disabled }: {
           })}</tbody>
         </table>)}</div>
         <table className='eod-deposit'>{columns}<thead><tr><th>Deposit</th><th>Total</th></tr></thead>
-          <tbody>{([['cash', 'Total Cash Deposit'], ['checks', 'Total Check Deposit'], ['total', 'Deposit Total']] as const).map(([key, label]) => <tr key={key}><th scope='row'>{label}</th><td><NumberInput label={label} value={data.deposit[key]} money onChange={value => money('deposit', key, value)} /></td></tr>)}</tbody>
+          <tbody>{([['cash', 'Total Cash Deposit'], ['checks', 'Total Check Deposit'], ['total', 'Deposit Total']] as const).map(([key, label]) => <tr key={key}><th scope='row'>{label}</th><td><NumberInput label={label} value={data.deposit[key]} money readOnly={key === 'cash'} onChange={value => money('deposit', key, value)} /></td></tr>)}</tbody>
         </table>
         <table className='eod-responsible'>{columns}<tbody><tr><th scope='row'>Person Responsible for Deposit</th><td><TextInput label='Person Responsible for Deposit' maxLength={120} value={data.person_responsible} onChange={value => onChange({ ...data, person_responsible: value })} /></td></tr></tbody></table>
         <table className='eod-additional'>{columns}<thead><tr><th colSpan={2}>Additional Items</th></tr></thead>
