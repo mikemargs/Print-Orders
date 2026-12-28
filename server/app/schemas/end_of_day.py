@@ -8,10 +8,11 @@ from .assets import StrictBody
 Count = Annotated[int, Field(strict=True, ge=0, le=1_000_000_000)]
 Money = Annotated[Decimal, Field(ge=0, le=Decimal('999999999.99'), max_digits=11, decimal_places=2, allow_inf_nan=False)]
 ThreeRegisterTotal = Annotated[Decimal, Field(ge=0, le=Decimal('2999999999.97'), max_digits=12, decimal_places=2, allow_inf_nan=False)]
+CombinedDepositTotal = Annotated[Decimal, Field(ge=0, le=Decimal('5999999999.94'), max_digits=12, decimal_places=2, allow_inf_nan=False)]
 Initials = Annotated[str, Field(max_length=20)]
 
 
-def _sum_register_amounts(values: list[Decimal | None]) -> Decimal | None:
+def _sum_money(values: list[Decimal | None]) -> Decimal | None:
     amounts = [value for value in values if value is not None]
     return sum(amounts, Decimal('0.00')).quantize(Decimal('0.01')) if amounts else None
 
@@ -64,7 +65,8 @@ class RegisterDeposit(StrictBody):
 
 class DepositTotals(RegisterDeposit):
     cash: ThreeRegisterTotal | None = None
-    total: Money | None = None
+    checks: ThreeRegisterTotal | None = None
+    total: CombinedDepositTotal | None = None
 
 
 class AdditionalItems(StrictBody):
@@ -94,8 +96,10 @@ class EndOfDayData(StrictBody):
 
     @model_validator(mode='after')
     def calculate_register_totals(self) -> Self:
-        self.deposit.cash = _sum_register_amounts([register.cash for register in self.register_deposits])
-        self.sales.final_total = _sum_register_amounts([self.sales.register_1, self.sales.register_2, self.sales.register_3])
+        self.deposit.cash = _sum_money([register.cash for register in self.register_deposits])
+        self.deposit.checks = _sum_money([register.checks for register in self.register_deposits])
+        self.deposit.total = _sum_money([self.deposit.cash, self.deposit.checks])
+        self.sales.final_total = _sum_money([self.sales.register_1, self.sales.register_2, self.sales.register_3])
         return self
 
 

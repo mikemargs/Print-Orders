@@ -22,14 +22,14 @@ const tasks: { key: TaskField; label: string }[] = [
 ]
 const days: { key: DayColumn; label: string }[] = [{ key: 'mon_fri', label: 'Mon-Fri' }, { key: 'sat', label: 'Sat' }, { key: 'sun', label: 'Sun' }]
 
-function sumRegisterAmounts(values: Money[]): Money {
+function sumMoney(values: Money[]): Money {
   const amounts = values.filter(amount => amount !== null)
-  // Add integer cents to keep decimal amounts exact within the register limits.
+  // Add integer cents to keep register amounts and combined totals exact.
   return amounts.length ? (amounts.reduce((sum, amount) => sum + Math.round(Number(amount) * 100), 0) / 100).toFixed(2) : null
 }
 
 function NumberInput({ label, value, onChange, money = false, readOnly = false, calculationHint }: { label: string; value: number | Money; onChange?: (value: string) => void; money?: boolean; readOnly?: boolean; calculationHint?: string }) {
-  return <input aria-label={label} type='number' min='0' max={money ? '999999999.99' : '1000000000'} step={money ? '0.01' : '1'}
+  return <input aria-label={label} type='number' min='0' max={readOnly ? undefined : money ? '999999999.99' : '1000000000'} step={money ? '0.01' : '1'}
     inputMode={money ? 'decimal' : 'numeric'} value={value ?? ''} readOnly={readOnly}
     title={readOnly ? calculationHint ?? 'Automatically calculated from the three register amounts' : undefined}
     onChange={event => onChange?.(event.target.value)} />
@@ -70,18 +70,16 @@ export function EndOfDaySheet({ data, store, date, onChange, disabled }: {
     const values = data[section] as Record<string, DayTotals>
     onChange({ ...data, [section]: { ...values, [key]: { ...values[key], [day]: value } } })
   }
-  function money(section: 'deposit' | 'sales', key: string, value: string) {
-    const next = { ...data, [section]: { ...data[section], [key]: value === '' ? null : value } }
-    if (section === 'sales') {
-      const { register_1, register_2, register_3 } = next.sales
-      next.sales.final_total = sumRegisterAmounts([register_1, register_2, register_3])
-    }
-    onChange(next)
+  function sales(key: keyof EndOfDayData['sales'], value: string) {
+    const next = { ...data.sales, [key]: value === '' ? null : value }
+    next.final_total = sumMoney([next.register_1, next.register_2, next.register_3])
+    onChange({ ...data, sales: next })
   }
   function deposit(index: number, key: 'cash' | 'checks', value: string) {
     const registers = data.register_deposits.map((row, position) => position === index ? { ...row, [key]: value === '' ? null : value } : row)
-    const cash = sumRegisterAmounts(registers.map(row => row.cash))
-    onChange({ ...data, register_deposits: registers, deposit: key === 'cash' ? { ...data.deposit, cash } : data.deposit })
+    const cash = sumMoney(registers.map(row => row.cash))
+    const checks = sumMoney(registers.map(row => row.checks))
+    onChange({ ...data, register_deposits: registers, deposit: { cash, checks, total: sumMoney([cash, checks]) } })
   }
   const columns = <colgroup><col className='eod-side-label' /><col /></colgroup>
   return <div className='eod-report-scroll'><div className='eod-sheet-frame'>
@@ -120,14 +118,15 @@ export function EndOfDaySheet({ data, store, date, onChange, disabled }: {
           })}</tbody>
         </table>)}</div>
         <table className='eod-deposit'>{columns}<thead><tr><th>Deposit</th><th>Total</th></tr></thead>
-          <tbody>{([['cash', 'Total Cash Deposit'], ['checks', 'Total Check Deposit'], ['total', 'Deposit Total']] as const).map(([key, label]) => <tr key={key}><th scope='row'>{label}</th><td><NumberInput label={label} value={data.deposit[key]} money readOnly={key === 'cash'} onChange={value => money('deposit', key, value)} /></td></tr>)}</tbody>
+          <tbody>{([['cash', 'Total Cash Deposit'], ['checks', 'Total Check Deposit'], ['total', 'Deposit Total']] as const).map(([key, label]) => <tr key={key}><th scope='row'>{label}</th><td><NumberInput label={label} value={data.deposit[key]} money readOnly
+            calculationHint={key === 'total' ? 'Automatically calculated from Total Cash Deposit and Total Check Deposit' : undefined} /></td></tr>)}</tbody>
         </table>
         <table className='eod-responsible'>{columns}<tbody><tr><th scope='row'>Person Responsible for Deposit</th><td><TextInput label='Person Responsible for Deposit' maxLength={120} value={data.person_responsible} onChange={value => onChange({ ...data, person_responsible: value })} /></td></tr></tbody></table>
         <table className='eod-additional'>{columns}<thead><tr><th colSpan={2}>Additional Items</th></tr></thead>
           <tbody>{([['cash_bags', 'Cash Bag Count'], ['coin_bags', 'Coin Bag Count'], ['stamp_books', 'Flag Books of Stamps Count'], ['mailbox_notices', 'Mailbox Notices Printed']] as const).map(([key, label]) => <tr key={key}><th scope='row' className={key === 'stamp_books' ? 'eod-bold' : undefined}>{label}</th><td><NumberInput label={label} value={data.additional[key]} onChange={value => onChange({ ...data, additional: { ...data.additional, [key]: value === '' ? null : Number(value) } })} /></td></tr>)}</tbody>
         </table>
         <table className='eod-sales'>{columns}<thead><tr><th colSpan={2}>Sales Totals</th></tr></thead>
-          <tbody>{([['register_1', 'Register 1'], ['register_2', 'Register 2'], ['register_3', 'Register 3'], ['final_total', 'Final Total']] as const).map(([key, label]) => <tr key={key}><th scope='row'>{label}</th><td><NumberInput label={`${label} sales total`} value={data.sales[key]} money readOnly={key === 'final_total'} onChange={value => money('sales', key, value)} /></td></tr>)}</tbody>
+          <tbody>{([['register_1', 'Register 1'], ['register_2', 'Register 2'], ['register_3', 'Register 3'], ['final_total', 'Final Total']] as const).map(([key, label]) => <tr key={key}><th scope='row'>{label}</th><td><NumberInput label={`${label} sales total`} value={data.sales[key]} money readOnly={key === 'final_total'} onChange={value => sales(key, value)} /></td></tr>)}</tbody>
         </table>
       </div>
     </fieldset>

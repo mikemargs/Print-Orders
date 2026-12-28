@@ -91,22 +91,42 @@ class EndOfDayRouteTests(unittest.TestCase):
     def test_cash_deposit_is_calculated_and_saved_from_all_three_registers(self):
         path = '/api/end-of-day/l1/2026-12-09'
         cases = [
-            (['0.10', '0.20', '0.03'], '999.00', '0.33'),
-            (['100.25', None, '5.00'], None, '105.25'),
-            ([None, '0', None], None, '0.00'),
-            ([None, None, None], '999.00', None),
-            (['999999999.99'] * 3, '2999999999.97', '2999999999.97'),
+            (['0.10', '0.20', '0.03'], '999.00', '0.33', '36.33'),
+            (['100.25', None, '5.00'], None, '105.25', '141.25'),
+            ([None, '0', None], None, '0.00', '36.00'),
+            ([None, None, None], '999.00', None, '36.00'),
+            (['999999999.99'] * 3, '2999999999.97', '2999999999.97', '3000000035.97'),
         ]
-        for version, (amounts, supplied_total, expected) in enumerate(cases):
+        for version, (amounts, supplied_total, expected, expected_total) in enumerate(cases):
             with self.subTest(amounts=amounts):
                 body = self.body(version)
                 body['data']['register_deposits'] = [{'cash': cash, 'checks': '12.00'} for cash in amounts]
                 body['data']['deposit'] = {'cash': supplied_total, 'checks': '36.00', 'total': '500.00'}
                 response = self.client.put(path, json=body, headers=self.headers)
                 self.assertEqual(response.status_code, 201 if version == 0 else 200, response.text)
-                deposit = {'cash': expected, 'checks': '36.00', 'total': '500.00'}
+                deposit = {'cash': expected, 'checks': '36.00', 'total': expected_total}
                 self.assertEqual(response.json()['data']['deposit'], deposit)
                 self.assertEqual(self.client.get(path).json()['report']['data']['deposit'], deposit)
+
+    def test_check_and_combined_deposit_totals_are_calculated_and_saved(self):
+        path = '/api/end-of-day/l1/2026-12-09'
+        cases = [
+            (['0.10', '0.20', None], ['0.01', '0.02', '0.03'], {'cash': '0.30', 'checks': '0.06', 'total': '0.36'}),
+            ([None] * 3, [None, '25.75', None], {'cash': None, 'checks': '25.75', 'total': '25.75'}),
+            (['12.50', None, None], [None] * 3, {'cash': '12.50', 'checks': None, 'total': '12.50'}),
+            ([None] * 3, [None, '0', None], {'cash': None, 'checks': '0.00', 'total': '0.00'}),
+            ([None] * 3, [None] * 3, {'cash': None, 'checks': None, 'total': None}),
+            (['999999999.99'] * 3, ['999999999.99'] * 3, {'cash': '2999999999.97', 'checks': '2999999999.97', 'total': '5999999999.94'}),
+        ]
+        for version, (cash, checks, expected) in enumerate(cases):
+            with self.subTest(version=version):
+                body = self.body(version)
+                body['data']['register_deposits'] = [{'cash': cash[index], 'checks': checks[index]} for index in range(3)]
+                body['data']['deposit'] = expected if version == 5 else {'cash': '999.00', 'checks': '999.00', 'total': '999.00'}
+                response = self.client.put(path, json=body, headers=self.headers)
+                self.assertEqual(response.status_code, 201 if version == 0 else 200, response.text)
+                self.assertEqual(response.json()['data']['deposit'], expected)
+                self.assertEqual(self.client.get(path).json()['report']['data']['deposit'], expected)
 
     def test_final_sales_total_is_calculated_and_saved_from_all_three_registers(self):
         path = '/api/end-of-day/l1/2026-12-09'
@@ -185,10 +205,11 @@ class EndOfDayRouteTests(unittest.TestCase):
             body = self.body()
             body['data']['cms']['ups_ground']['mon_fri'] = value
             self.assertEqual(self.client.put(path, json=body, headers=self.headers).status_code, 422)
-        for value in ('-1.00', '1.001', 'NaN', '1000000000.00'):
-            body = self.body()
-            body['data']['register_deposits'][0]['cash'] = value
-            self.assertEqual(self.client.put(path, json=body, headers=self.headers).status_code, 422)
+        for key in ('cash', 'checks'):
+            for value in ('-1.00', '1.001', 'NaN', '1000000000.00'):
+                body = self.body()
+                body['data']['register_deposits'][0][key] = value
+                self.assertEqual(self.client.put(path, json=body, headers=self.headers).status_code, 422)
         body = self.body()
         body['data']['unrecognized'] = 'no'
         self.assertEqual(self.client.put(path, json=body, headers=self.headers).status_code, 422)
