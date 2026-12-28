@@ -152,21 +152,56 @@ it('automatically adds register cash with exact cents and updates when amounts a
   expect(total).toHaveValue(null)
 })
 
-it('saves and reopens the calculated cash total while preserving the other deposit entries',async()=>{
+it('updates check and combined deposit totals with exact cents, cleared amounts, and explicit zeros',async()=>{
+  mount()
+  const checks=await screen.findByLabelText('Total Check Deposit')
+  const total=screen.getByLabelText('Deposit Total')
+  for(const field of [checks,total]){
+    expect(field).toHaveProperty('readOnly',true)
+    expect(field).toHaveValue(null)
+  }
+  const registerChecks=(index:number)=>screen.getByLabelText(`Register ${index} Total Deposit Checks`)
+  for(const [index,value] of ['0.10','0.20','0.03'].entries()){
+    fireEvent.change(registerChecks(index+1),{target:{value}})
+  }
+  expect(checks).toHaveValue(0.33)
+  expect(total).toHaveValue(0.33)
+  const cash=screen.getByLabelText('Register 2 Total Deposit Cash')
+  fireEvent.change(cash,{target:{value:'1.29'}})
+  expect(total).toHaveValue(1.62)
+  fireEvent.change(registerChecks(1),{target:{value:'0.01'}})
+  expect(checks).toHaveValue(0.24)
+  expect(total).toHaveValue(1.53)
+  fireEvent.change(registerChecks(2),{target:{value:''}})
+  expect(checks).toHaveValue(0.04)
+  expect(total).toHaveValue(1.33)
+  for(const index of [1,3])fireEvent.change(registerChecks(index),{target:{value:''}})
+  expect(checks).toHaveValue(null)
+  expect(total).toHaveValue(1.29)
+  fireEvent.change(cash,{target:{value:''}})
+  expect(total).toHaveValue(null)
+  fireEvent.change(registerChecks(3),{target:{value:'0'}})
+  expect(checks).toHaveValue(0)
+  expect(total).toHaveValue(0)
+})
+
+it('saves and reopens all calculated deposit totals from the register amounts',async()=>{
   const view=mount()
   await screen.findByLabelText('Total Cash Deposit')
   for(const [index,value] of ['100.25','10.00','5.00'].entries()){
     fireEvent.change(screen.getByLabelText(`Register ${index+1} Total Deposit Cash`),{target:{value}})
   }
-  fireEvent.change(screen.getByLabelText('Register 1 Total Deposit Checks'),{target:{value:'25.75'}})
-  fireEvent.change(screen.getByLabelText('Total Check Deposit'),{target:{value:'25.75'}})
-  fireEvent.change(screen.getByLabelText('Deposit Total'),{target:{value:'141.00'}})
+  for(const [index,value] of ['20.10','4.20','1.45'].entries()){
+    fireEvent.change(screen.getByLabelText(`Register ${index+1} Total Deposit Checks`),{target:{value}})
+  }
   fireEvent.click(screen.getByRole('button',{name:'Save report'}))
   await screen.findByRole('status')
   expect(reports[0].data.deposit).toEqual({cash:'115.25',checks:'25.75',total:'141.00'})
   view.unmount()
   mount()
   expect(await screen.findByLabelText('Total Cash Deposit')).toHaveValue(115.25)
+  expect(screen.getByLabelText('Total Check Deposit')).toHaveValue(25.75)
+  expect(screen.getByLabelText('Deposit Total')).toHaveValue(141)
 })
 
 it('automatically adds register sales and updates exact cents when amounts change or are cleared',async()=>{

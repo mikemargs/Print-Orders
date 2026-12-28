@@ -109,10 +109,11 @@ confirmation and review the refreshed item before trying again.
 packages received (including an **Other** row), task initials (including separate AM/PM air tracking), four
 supplies rows, three registers' cash/check deposits, deposit totals, the deposit
 responsible person, additional-item counts, and sales totals. **Total Cash Deposit**
-automatically adds the three register cash amounts, and the sales **Final Total**
-automatically adds Register 1, Register 2, and Register 3 sales. Both totals are read
-only, update as their register amounts are changed or cleared, and are recalculated
-on save.
+adds the three register cash amounts, **Total Check Deposit** adds the three register
+check amounts, and **Deposit Total** adds those cash and check totals. The sales
+**Final Total** adds Register 1, Register 2, and Register 3 sales. These totals are
+read only, update as register amounts are changed or cleared, and are recalculated
+on save using exact cents.
 The CMS table ends with a read-only **Total for UPS Pickup** row that adds the five
 UPS shipment rows separately for Mon–Fri, Saturday, and Sunday. **High Values** and
 **Post Office Shipments** are recorded separately and excluded from this total.
